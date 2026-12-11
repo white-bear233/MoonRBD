@@ -1,1 +1,3 @@
-// 空间代数
+import {
+  "moonbitlang/core/math" @trig,
+}
