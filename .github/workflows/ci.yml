@@ -16,3 +16,4 @@ jobs:
       - run: moon fmt --check
       - run: moon check --target ${{ matrix.target }} --deny-warn
       - run: moon test --target ${{ matrix.target }} --deny-warn
+      - run: moon run cmd/mvp_demo --target ${{ matrix.target }}

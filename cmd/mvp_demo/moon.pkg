@@ -1,0 +1,10 @@
+import {
+  "white-bear233/moonrbd/math",
+  "white-bear233/moonrbd/model",
+  "white-bear233/moonrbd/parser",
+  "white-bear233/moonrbd/algo",
+  "white-bear233/moonrbd/examples",
+  "white-bear233/moonrbd/contact",
+}
+
+pkgtype(kind: "executable")

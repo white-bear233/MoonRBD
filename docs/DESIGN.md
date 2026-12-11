@@ -1,5 +1,7 @@
 # MoonRBD 项目设计方案
 
+本文描述全量目标。当前初审 MVP 的实现范围、运行实录与接口契约见 [仓库首页](../README.md)。
+
 > **目标赛季**：2026 年 12 月 MoonBit 月赛验收（12-31 截止） → 冲刺 **第二赛季度（11 月—次年 1 月，一等奖 12,000 元）** 与 **上半年度评选（8 月—次年 1 月，一等奖 24,000 元，可叠加）**  
 > **项目名**：`MoonRBD`  
 > **定位**：纯 MoonBit、零 FFI、跨三端（Native / Wasm-GC / JS）的**机器人多体动力学、解析可微计算与接触力学引擎**  
@@ -81,11 +83,11 @@ flowchart TB
 
 ### 2.1 MoonBit 仓库与子包结构
 
-采用清晰的模块化包布局（发布为单个主模块 `white-bear233/moonpinocchio`，CLI 与演示外置，保证核心库零冗余依赖）：
+采用清晰的模块化包布局（发布为单个主模块 `white-bear233/moonrbd`，CLI 与演示外置，保证核心库零冗余依赖）：
 
 ```text
 MoonRBD/
-├── moon.mod.json                  # 主模块声明 (Apache-2.0, moonc >= 1.0.0)
+├── moon.mod                       # 主模块声明 (Apache-2.0, moonc >= 1.0.0)
 ├── math/                          # Vec3, Mat3, Quat, SE3, Motion, Force, Inertia, DenseMat, TreeCholesky
 ├── model/                         # JointModel(6类关节), Body, Frame, Model, Data, 流形 integrate/difference
 ├── parser/                        # URDF 解析器, MJCF 核心子集编译器, 严格结构与惯量正定性校验
