@@ -1,0 +1,10 @@
+import {
+  "white-bear233/moonrbd/math",
+  "white-bear233/moonrbd/model",
+}
+
+import {
+  "white-bear233/moonrbd/examples",
+  "white-bear233/moonrbd/parser",
+  "moonbitlang/core/math" @trig,
+} for "test"
