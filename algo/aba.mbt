@@ -7,6 +7,7 @@ priv struct Elimination {
 
 ///|
 /// Articulated-body forward dynamics. Joint blocks never exceed 6 x 6.
+/// Optional `f_ext[i]` is an external wrench applied ON body `i` in body `i`'s local frame.
 pub fn aba(
   m : @model.Model,
   d : @model.Data,
@@ -14,15 +15,23 @@ pub fn aba(
   v : Array[Double],
   tau : Array[Double],
   g~ : @math.Vec3 = gravity(),
+  f_ext? : Array[@math.Force],
 ) -> Array[Double] raise {
   guard tau.length() == m.nv else { fail("invalid torque dimension") }
   forward_kinematics(m, d, q, v~)
   let n = m.joints.length()
+  if f_ext is Some(ext) {
+    guard ext.length() == n else { fail("invalid f_ext length") }
+  }
   let x = d.relative.map(transform)
   let ia = Array::makei(n, fn(i) { tensor(m.joints[i].body.inertia) })
   let pa = Array::makei(n, fn(i) {
     let vel = d.velocity[i]
-    let f = vel.cross_force(m.joints[i].body.inertia.apply(vel))
+    let bias_f = vel.cross_force(m.joints[i].body.inertia.apply(vel))
+    let f = match f_ext {
+      Some(ext) => bias_f.minus(ext[i])
+      None => bias_f
+    }
     flat(f.f, f.tau)
   })
   let bias = Array::makei(n, fn(i) {
