@@ -176,6 +176,14 @@ def verify_pinocchio_case(case):
     finally:
         os.unlink(urdf_path)
 
+    # Zero passive joint dynamics so both engines compare pure rigid-body equations.
+    if hasattr(model, "damping"):
+        model.damping[:] = 0.0
+    if hasattr(model, "friction"):
+        model.friction[:] = 0.0
+    if hasattr(model, "armature"):
+        model.armature[:] = 0.0
+
     data = model.createData()
     q = np.asarray(case["q"], dtype=float)
     v = np.asarray(case["v"], dtype=float)
@@ -184,39 +192,45 @@ def verify_pinocchio_case(case):
     pin.forwardKinematics(model, data, q, v, a)
     pin.updateFramePlacements(model, data)
     fid = model.getFrameId(case["frame_name"])
+    if fid >= len(model.frames):
+        raise KeyError(f"Frame {case['frame_name']} not found in Pinocchio model")
     fpose = data.oMf[fid]
 
-    tau = pin.rnea(model, data, q, v, a)
-    gvec = pin.computeGeneralizedGravity(model, data, q)
-    nle = pin.nonLinearEffects(model, data, q, v)
-    qdd = pin.aba(model, data, q, v, tau)
-    M = pin.crba(model, data, q)
+    tau = pin.rnea(model, data, q, v, a).copy()
+    gvec = pin.computeGeneralizedGravity(model, data, q).copy()
+    nle = pin.nonLinearEffects(model, data, q, v).copy()
+    qdd = pin.aba(model, data, q, v, tau).copy()
+    M = pin.crba(model, data, q).copy()
     M = np.triu(M) + np.triu(M, 1).T
-    Minv = pin.computeMinverse(model, data, q)
+    Minv = pin.computeMinverse(model, data, q).copy()
     Minv = np.triu(Minv) + np.triu(Minv, 1).T
-    C = pin.computeCoriolisMatrix(model, data, q, v)
-    com = pin.centerOfMass(model, data, q)
-    Jcom = pin.jacobianCenterOfMass(model, data, q)
-    Ag = pin.ccrba(model, data, q, v)
+    C = pin.computeCoriolisMatrix(model, data, q, v).copy()
+    com = pin.centerOfMass(model, data, q).copy()
+    Jcom = pin.jacobianCenterOfMass(model, data, q).copy()
+    Ag = pin.ccrba(model, data, q, v).copy()
     hg = np.concatenate([data.hg.linear, data.hg.angular])
-    ke = pin.computeKineticEnergy(model, data, q, v)
-    pe = pin.computePotentialEnergy(model, data, q)
-
-    pin.computeJointJacobians(model, data, q)
-    pin.updateFramePlacements(model, data)
-    J_local = pin.getFrameJacobian(model, data, fid, pin.ReferenceFrame.LOCAL)
-    J_world = pin.getFrameJacobian(model, data, fid, pin.ReferenceFrame.WORLD)
-    J_lwa = pin.getFrameJacobian(model, data, fid, pin.ReferenceFrame.LOCAL_WORLD_ALIGNED)
+    ke = float(pin.computeKineticEnergy(model, data, q, v))
+    pe = float(pin.computePotentialEnergy(model, data, q))
 
     pin.forwardKinematics(model, data, q, v)
+    pin.computeJointJacobians(model, data, q)
+    pin.updateFramePlacements(model, data)
+    J_local = pin.getFrameJacobian(model, data, fid, pin.ReferenceFrame.LOCAL).copy()
+    J_world = pin.getFrameJacobian(model, data, fid, pin.ReferenceFrame.WORLD).copy()
+    J_lwa = pin.getFrameJacobian(model, data, fid, pin.ReferenceFrame.LOCAL_WORLD_ALIGNED).copy()
+
+    pin.forwardKinematics(model, data, q, v)
+    pin.computeJointJacobians(model, data, q)
     pin.computeJointJacobiansTimeVariation(model, data, q, v)
     pin.updateFramePlacements(model, data)
-    dJ_local = pin.getFrameJacobianTimeVariation(model, data, fid, pin.ReferenceFrame.LOCAL)
-    dJ_lwa = pin.getFrameJacobianTimeVariation(model, data, fid, pin.ReferenceFrame.LOCAL_WORLD_ALIGNED)
+    dJ_local = pin.getFrameJacobianTimeVariation(model, data, fid, pin.ReferenceFrame.LOCAL).copy()
+    dJ_lwa = pin.getFrameJacobianTimeVariation(model, data, fid, pin.ReferenceFrame.LOCAL_WORLD_ALIGNED).copy()
 
+    pin.rnea(model, data, q, v, a)
     pin.computeRNEADerivatives(model, data, q, v, a)
     dtau_dq = data.dtau_dq.copy()
     dtau_dv = data.dtau_dv.copy()
+    pin.aba(model, data, q, v, tau)
     pin.computeABADerivatives(model, data, q, v, tau)
     da_dq = data.ddq_dq.copy()
     da_dv = data.ddq_dv.copy()
@@ -285,39 +299,46 @@ def main():
 
     rows = []
     failed = False
+    in_gha = os.environ.get("GITHUB_ACTIONS") == "true"
     for case in cases:
         name = case["name"]
         fmt = case["format"]
-        if fmt == "urdf" and HAS_PINOCCHIO:
-            errs = verify_pinocchio_case(case)
-            oracle_name = f"Pinocchio {pin.__version__}"
-            worst_k = max(errs, key=errs.get)
-            worst_v = errs[worst_k]
-            ok = worst_v < args.tol
-            if not ok:
-                failed = True
-            rows.append((name, oracle_name, len(errs), worst_k, worst_v, ok, errs))
-            print(f"[{'PASS' if ok else 'FAIL'}] {name:14s} vs {oracle_name:18s} | {len(errs):2d} ops | max err ({worst_k}) = {worst_v:.3e}")
-            if not ok:
-                for ek, ev in sorted(errs.items(), key=lambda x: -x[1]):
-                    print(f"       {ek:16s} = {ev:.3e}")
-        elif fmt == "mjcf" and HAS_MUJOCO:
-            errs = verify_mujoco_case(case)
-            oracle_name = f"MuJoCo {mujoco.__version__}"
-            worst_k = max(errs, key=errs.get)
-            worst_v = errs[worst_k]
-            ok = worst_v < args.tol
-            if not ok:
-                failed = True
-            rows.append((name, oracle_name, len(errs), worst_k, worst_v, ok, errs))
-            print(f"[{'PASS' if ok else 'FAIL'}] {name:14s} vs {oracle_name:18s} | {len(errs):2d} ops | max err ({worst_k}) = {worst_v:.3e}")
-            if not ok:
-                for ek, ev in sorted(errs.items(), key=lambda x: -x[1]):
-                    print(f"       {ek:16s} = {ev:.3e}")
-        else:
-            print(f"[SKIP] {name:14s} ({fmt}) - oracle package not installed in this environment")
+        try:
+            if fmt == "urdf" and HAS_PINOCCHIO:
+                errs = verify_pinocchio_case(case)
+                oracle_name = f"Pinocchio {pin.__version__}"
+            elif fmt == "mjcf" and HAS_MUJOCO:
+                errs = verify_mujoco_case(case)
+                oracle_name = f"MuJoCo {mujoco.__version__}"
+            else:
+                print(f"[SKIP] {name:14s} ({fmt}) - oracle package not installed in this environment")
+                continue
+        except Exception as exc:
+            failed = True
+            msg = f"{name} ({fmt}) raised {type(exc).__name__}: {exc}"
+            print(f"[ERROR] {msg}", file=sys.stderr)
+            if in_gha:
+                print(f"::error title=Oracle exception ({name})::{msg}")
+            continue
+        worst_k = max(errs, key=errs.get)
+        worst_v = errs[worst_k]
+        ok = worst_v < args.tol
+        if not ok:
+            failed = True
+        rows.append((name, oracle_name, len(errs), worst_k, worst_v, ok, errs))
+        summary_line = f"[{'PASS' if ok else 'FAIL'}] {name:14s} vs {oracle_name:18s} | {len(errs):2d} ops | max err ({worst_k}) = {worst_v:.3e}"
+        print(summary_line)
+        if not ok:
+            top = ", ".join(f"{ek}={ev:.2e}" for ek, ev in sorted(errs.items(), key=lambda x: -x[1])[:8])
+            if in_gha:
+                print(f"::error title=Oracle mismatch ({name} vs {oracle_name})::{top}")
+            for ek, ev in sorted(errs.items(), key=lambda x: -x[1]):
+                print(f"       {ek:16s} = {ev:.3e}")
+        elif in_gha:
+            print(f"::notice title=Oracle pass ({name} vs {oracle_name})::{len(errs)} ops max_err({worst_k})={worst_v:.3e}")
 
-    if args.write_report and rows:
+    report_md = ""
+    if rows:
         lines = [
             "# MoonRBD 上游数值差分兼容性报告",
             "",
@@ -337,8 +358,14 @@ def main():
             for k, v in errs.items():
                 lines.append(f"| `{k}` | `{v:.3e}` |")
             lines.append("")
-        with open(args.write_report, "w", encoding="utf-8") as f:
-            f.write("\n".join(lines))
+        report_md = "\n".join(lines)
+        if args.write_report:
+            with open(args.write_report, "w", encoding="utf-8") as f:
+                f.write(report_md)
+        summary_path = os.environ.get("GITHUB_STEP_SUMMARY", "")
+        if summary_path:
+            with open(summary_path, "a", encoding="utf-8") as f:
+                f.write(report_md + "\n")
 
     if failed:
         sys.exit(1)
