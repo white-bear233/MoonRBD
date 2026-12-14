@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MoonRBD — Pure MoonBit 3D Dynamics &amp; Contact Workbench</title>
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div class="layout">
+    <header class="topbar">
+      <div class="brand">
+        <span>MoonRBD</span>
+        <span class="brand-badge">v0.2.0 Pure MoonBit</span>
+      </div>
+      <nav class="tabs" id="scene-tabs">
+        <button class="tab-btn active" data-scene="franka">1. Franka 7-DOF Probe</button>
+        <button class="tab-btn" data-scene="push">2. Push-Cube Friction Cone</button>
+        <button class="tab-btn" data-scene="peg">3. Peg-in-Hole Jamming</button>
+        <button class="tab-btn" data-scene="audit">4. World-Model Auditor</button>
+      </nav>
+      <div class="engine-pill" id="engine-status">MoonBit Core Ready</div>
+    </header>
+
+    <aside class="sidebar" id="sidebar"></aside>
+
+    <main class="viewport-wrap">
+      <div id="viewport"></div>
+      <div class="hud" id="hud"></div>
+      <div class="playback-bar hidden" id="playback-bar">
+        <button class="btn primary" id="btn-play">Pause</button>
+        <input type="range" id="scrubber" min="0" max="100" value="0" />
+        <span id="frame-label" style="font-family: monospace; font-size: 12px;">0 / 0</span>
+      </div>
+      <div class="legend">
+        <span><i class="dot" style="background:#22c55e"></i>Stick</span>
+        <span><i class="dot" style="background:#f97316"></i>Slip</span>
+        <span><i class="dot" style="background:#64748b"></i>Separate</span>
+        <span><i class="dot" style="background:#38bdf8"></i>CoM / TCP</span>
+      </div>
+    </main>
+  </div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

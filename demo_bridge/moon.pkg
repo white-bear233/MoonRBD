@@ -1,0 +1,16 @@
+import {
+  "moonbitlang/core/json",
+  "white-bear233/moonrbd/math",
+  "white-bear233/moonrbd/model",
+  "white-bear233/moonrbd/parser",
+  "white-bear233/moonrbd/algo",
+  "white-bear233/moonrbd/contact",
+  "white-bear233/moonrbd/audit",
+  "white-bear233/moonrbd/fixtures",
+}
+
+pkgtype(kind: "foreign_library")
+
+options(
+  link: { "js": { "format": "esm" } },
+)
