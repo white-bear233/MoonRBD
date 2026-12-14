@@ -1,5 +1,5 @@
 ///|
-pub struct ContactProblem {
+pub(all) struct ContactProblem {
   contacts : Array[ContactPoint]
   jc : @math.DenseMat
   delassus : @math.DenseMat
