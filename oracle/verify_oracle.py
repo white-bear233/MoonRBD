@@ -1,0 +1,316 @@
+#!/usr/bin/env python3
+"""Differential numerical oracle comparing MoonRBD against official Pinocchio & MuJoCo."""
+import argparse
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import numpy as np
+
+try:
+    import mujoco
+    HAS_MUJOCO = True
+except ImportError:
+    HAS_MUJOCO = False
+
+try:
+    import pinocchio as pin
+    HAS_PINOCCHIO = True
+except ImportError:
+    HAS_PINOCCHIO = False
+
+
+def max_err(a, b):
+    return float(np.max(np.abs(np.asarray(a, dtype=float) - np.asarray(b, dtype=float))))
+
+
+def quat_xyzw_to_rot(q):
+    x, y, z, w = q
+    return np.array([
+        [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+        [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+        [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
+    ], dtype=float)
+
+
+def verify_mujoco_case(case):
+    """Compare MJCF case against official MuJoCo (with damping/armature zeroed for pure RBD parity)."""
+    mj_model = mujoco.MjModel.from_xml_string(case["xml"])
+    mj_model.dof_damping[:] = 0.0
+    mj_model.dof_armature[:] = 0.0
+    mj_model.dof_frictionloss[:] = 0.0
+    mj_model.opt.disableflags |= int(mujoco.mjtDisableBit.mjDSBL_CONSTRAINT)
+    mj_data = mujoco.MjData(mj_model)
+
+    q_rbd = np.asarray(case["q"], dtype=float)
+    v_rbd = np.asarray(case["v"], dtype=float)
+    a_rbd = np.asarray(case["a"], dtype=float)
+    tau_rbd = np.asarray(case["rnea_tau"], dtype=float)
+
+    # Map MoonRBD generalized coordinates/velocities/accelerations/forces into MuJoCo conventions.
+    # For a freejoint:
+    # - MoonRBD q = body_placement * delta => world pos = p0 + R0 * dp, world quat = q0 * dq (xyzw).
+    #   MuJoCo qpos stores world pos and wxyz quaternion directly!
+    # - MoonRBD v_free = [v_body_lin, w_body_ang]; MuJoCo qvel = [v_world_lin, w_body_ang] where v_world = R * v_body.
+    # - MoonRBD a_free = [dv_body/dt, dw_body/dt]; MuJoCo qacc_lin = R * (dv_body/dt + w_body x v_body).
+    # - MoonRBD tau_free = [f_body, tau_body]; MuJoCo qfrc = [R * f_body, tau_body].
+    qpos = np.zeros(mj_model.nq)
+    qvel = np.zeros(mj_model.nv)
+    qacc = np.zeros(mj_model.nv)
+    qfrc_expected = np.zeros(mj_model.nv)
+    transform_M = np.eye(mj_model.nv)  # v_mj = T * v_rbd
+
+    iq = 0
+    iv = 0
+    for jid in range(mj_model.njnt):
+        jtype = mj_model.jnt_type[jid]
+        qadr = mj_model.jnt_qposadr[jid]
+        vadr = mj_model.jnt_dofadr[jid]
+        if jtype == mujoco.mjtJoint.mjJNT_FREE:
+            # Initial body pose in MJCF (pos, quat wxyz)
+            bid = mj_model.jnt_bodyid[jid]
+            p0 = mj_model.body_pos[bid].copy()
+            q0_wxyz = mj_model.body_quat[bid].copy()
+            # MoonRBD stores delta relative to initial body placement
+            dp = q_rbd[iq:iq + 3]
+            dq_xyzw = q_rbd[iq + 3:iq + 7]
+            # Compose q0 * dq
+            R0 = quat_xyzw_to_rot([q0_wxyz[1], q0_wxyz[2], q0_wxyz[3], q0_wxyz[0]])
+            p_world = p0 + R0 @ dp
+            # Quat multiply (wxyz)
+            w1, x1, y1, z1 = q0_wxyz
+            x2, y2, z2, w2 = dq_xyzw
+            qw = w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2
+            qx = w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2
+            qy = w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2
+            qz = w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2
+            qpos[qadr:qadr + 3] = p_world
+            qpos[qadr + 3:qadr + 7] = [qw, qx, qy, qz]
+            R = quat_xyzw_to_rot([qx, qy, qz, qw])
+            v_body = v_rbd[iv:iv + 3]
+            w_body = v_rbd[iv + 3:iv + 6]
+            a_body = a_rbd[iv:iv + 3]
+            alpha_body = a_rbd[iv + 3:iv + 6]
+            qvel[vadr:vadr + 3] = R @ v_body
+            qvel[vadr + 3:vadr + 6] = w_body
+            qacc[vadr:vadr + 3] = R @ (a_body + np.cross(w_body, v_body))
+            qacc[vadr + 3:vadr + 6] = alpha_body
+            qfrc_expected[vadr:vadr + 3] = R @ tau_rbd[iv:iv + 3]
+            qfrc_expected[vadr + 3:vadr + 6] = tau_rbd[iv + 3:iv + 6]
+            transform_M[vadr:vadr + 3, iv:iv + 3] = R
+            iq += 7
+            iv += 6
+        elif jtype in (mujoco.mjtJoint.mjJNT_HINGE, mujoco.mjtJoint.mjJNT_SLIDE):
+            qpos[qadr] = q_rbd[iq]
+            qvel[vadr] = v_rbd[iv]
+            qacc[vadr] = a_rbd[iv]
+            qfrc_expected[vadr] = tau_rbd[iv]
+            iq += 1
+            iv += 1
+        elif jtype == mujoco.mjtJoint.mjJNT_BALL:
+            x, y, z, w = q_rbd[iq:iq + 4]
+            qpos[qadr:qadr + 4] = [w, x, y, z]
+            qvel[vadr:vadr + 3] = v_rbd[iv:iv + 3]
+            qacc[vadr:vadr + 3] = a_rbd[iv:iv + 3]
+            qfrc_expected[vadr:vadr + 3] = tau_rbd[iv:iv + 3]
+            iq += 4
+            iv += 3
+
+    mj_data.qpos[:] = qpos
+    mj_data.qvel[:] = qvel
+    mj_data.qacc[:] = qacc
+    mujoco.mj_forward(mj_model, mj_data)
+    # Run mj_inverse with exact qacc
+    mj_data.qacc[:] = qacc
+    mujoco.mj_inverse(mj_model, mj_data)
+
+    # Full mass matrix M_mj; in MoonRBD coordinates M_rbd = T^T * M_mj * T
+    M_mj = np.zeros((mj_model.nv, mj_model.nv))
+    try:
+        mujoco.mj_fullM(mj_model, mj_data, M_mj)
+    except TypeError:
+        mujoco.mj_fullM(mj_model, M_mj, mj_data.qM)
+    M_expected_rbd = transform_M.T @ M_mj @ transform_M
+
+    # Site world position
+    sid = mujoco.mj_name2id(mj_model, mujoco.mjtObj.mjOBJ_SITE, case["frame_name"])
+    site_pos = mj_data.site_xpos[sid]
+
+    # Total mass & CoM (excluding world body 0)
+    total_mass = float(np.sum(mj_model.body_mass[1:]))
+    com = np.sum(mj_model.body_mass[1:, None] * mj_data.xipos[1:], axis=0) / total_mass
+
+    # Kinetic energy: 0.5 * v^T M v
+    ke_mj = float(0.5 * qvel @ M_mj @ qvel)
+
+    errs = {
+        "total_mass": abs(case["total_mass"] - total_mass),
+        "com": max_err(case["com"], com),
+        "frame_pos": max_err(case["frame_pos"], site_pos),
+        "mass_matrix": max_err(case["mass"], M_expected_rbd),
+        "rnea_tau": max_err(qfrc_expected, mj_data.qfrc_inverse),
+        "ke": abs(case["ke"] - ke_mj),
+    }
+    return errs
+
+
+def verify_pinocchio_case(case):
+    """Compare URDF case against official Pinocchio."""
+    with tempfile.NamedTemporaryFile("w", suffix=".urdf", delete=False, encoding="utf-8") as f:
+        f.write(case["xml"])
+        urdf_path = f.name
+    try:
+        model = pin.buildModelFromUrdf(urdf_path)
+    finally:
+        os.unlink(urdf_path)
+
+    data = model.createData()
+    q = np.asarray(case["q"], dtype=float)
+    v = np.asarray(case["v"], dtype=float)
+    a = np.asarray(case["a"], dtype=float)
+
+    pin.forwardKinematics(model, data, q, v, a)
+    pin.updateFramePlacements(model, data)
+    fid = model.getFrameId(case["frame_name"])
+    fpose = data.oMf[fid]
+
+    tau = pin.rnea(model, data, q, v, a)
+    gvec = pin.computeGeneralizedGravity(model, data, q)
+    nle = pin.nonLinearEffects(model, data, q, v)
+    qdd = pin.aba(model, data, q, v, tau)
+    M = pin.crba(model, data, q)
+    M = np.triu(M) + np.triu(M, 1).T
+    Minv = pin.computeMinverse(model, data, q)
+    Minv = np.triu(Minv) + np.triu(Minv, 1).T
+    C = pin.computeCoriolisMatrix(model, data, q, v)
+    com = pin.centerOfMass(model, data, q)
+    Jcom = pin.jacobianCenterOfMass(model, data, q)
+    Ag = pin.ccrba(model, data, q, v)
+    hg = np.concatenate([data.hg.linear, data.hg.angular])
+    ke = pin.computeKineticEnergy(model, data, q, v)
+    pe = pin.computePotentialEnergy(model, data, q)
+
+    pin.computeJointJacobians(model, data, q)
+    pin.updateFramePlacements(model, data)
+    J_local = pin.getFrameJacobian(model, data, fid, pin.ReferenceFrame.LOCAL)
+    J_world = pin.getFrameJacobian(model, data, fid, pin.ReferenceFrame.WORLD)
+    J_lwa = pin.getFrameJacobian(model, data, fid, pin.ReferenceFrame.LOCAL_WORLD_ALIGNED)
+
+    pin.computeJointJacobiansTimeVariation(model, data, q, v)
+    dJ_local = pin.getFrameJacobianTimeVariation(model, data, fid, pin.ReferenceFrame.LOCAL)
+    dJ_lwa = pin.getFrameJacobianTimeVariation(model, data, fid, pin.ReferenceFrame.LOCAL_WORLD_ALIGNED)
+
+    errs = {
+        "frame_pos": max_err(case["frame_pos"], fpose.translation),
+        "rnea_tau": max_err(case["rnea_tau"], tau),
+        "gravity_vec": max_err(case["gravity_vec"], gvec),
+        "nle": max_err(case["nle"], nle),
+        "aba_qdd": max_err(case["aba_qdd"], qdd),
+        "mass_matrix": max_err(case["mass"], M),
+        "minv": max_err(case["minv"], Minv),
+        "coriolis": max_err(case["coriolis"], C),
+        "com": max_err(case["com"], com),
+        "jcom": max_err(case["jcom"], Jcom),
+        "ag": max_err(case["ag"], Ag),
+        "hg": max_err(case["hg"], hg),
+        "ke": abs(case["ke"] - ke),
+        "pe": abs(case["pe"] - pe),
+        "j_local": max_err(case["j_local"], J_local),
+        "j_world": max_err(case["j_world"], J_world),
+        "j_lwa": max_err(case["j_lwa"], J_lwa),
+        "dj_local": max_err(case["dj_local"], dJ_local),
+        "dj_lwa": max_err(case["dj_lwa"], dJ_lwa),
+    }
+    return errs
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--target", default="wasm-gc")
+    ap.add_argument("--tol", type=float, default=1e-10)
+    ap.add_argument("--require-pinocchio", action="store_true")
+    ap.add_argument("--require-mujoco", action="store_true")
+    ap.add_argument("--write-report", default="")
+    args = ap.parse_args()
+
+    if args.require_pinocchio and not HAS_PINOCCHIO:
+        print("ERROR: pinocchio is required but not installed", file=sys.stderr)
+        sys.exit(1)
+    if args.require_mujoco and not HAS_MUJOCO:
+        print("ERROR: mujoco is required but not installed", file=sys.stderr)
+        sys.exit(1)
+
+    proc = subprocess.run(
+        ["moon", "run", "cmd/oracle_dump", "--target", args.target],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    # Extract the JSON array line from stdout
+    json_line = ""
+    for line in proc.stdout.splitlines():
+        s = line.strip()
+        if s.startswith("[") and s.endswith("]"):
+            json_line = s
+    if not json_line:
+        raise RuntimeError(f"Failed to parse oracle_dump JSON:\n{proc.stdout}\n{proc.stderr}")
+    cases = json.loads(json_line)
+
+    rows = []
+    failed = False
+    for case in cases:
+        name = case["name"]
+        fmt = case["format"]
+        if fmt == "urdf" and HAS_PINOCCHIO:
+            errs = verify_pinocchio_case(case)
+            oracle_name = f"Pinocchio {pin.__version__}"
+            worst_k = max(errs, key=errs.get)
+            worst_v = errs[worst_k]
+            ok = worst_v < args.tol
+            if not ok:
+                failed = True
+            rows.append((name, oracle_name, len(errs), worst_k, worst_v, ok, errs))
+            print(f"[{'PASS' if ok else 'FAIL'}] {name:14s} vs {oracle_name:18s} | {len(errs):2d} ops | max err ({worst_k}) = {worst_v:.3e}")
+        elif fmt == "mjcf" and HAS_MUJOCO:
+            errs = verify_mujoco_case(case)
+            oracle_name = f"MuJoCo {mujoco.__version__}"
+            worst_k = max(errs, key=errs.get)
+            worst_v = errs[worst_k]
+            ok = worst_v < args.tol
+            if not ok:
+                failed = True
+            rows.append((name, oracle_name, len(errs), worst_k, worst_v, ok, errs))
+            print(f"[{'PASS' if ok else 'FAIL'}] {name:14s} vs {oracle_name:18s} | {len(errs):2d} ops | max err ({worst_k}) = {worst_v:.3e}")
+        else:
+            print(f"[SKIP] {name:14s} ({fmt}) - oracle package not installed in this environment")
+
+    if args.write_report and rows:
+        lines = [
+            "# MoonRBD 上游数值差分兼容性报告",
+            "",
+            f"自动对拍阈值：`< {args.tol:.1e}`（双精度最大绝对误差）。",
+            "",
+            "| 基准模型 | 对拍上游 | 覆盖算子数 | 最大误差项 | 最大绝对误差 | 状态 |",
+            "|---|---|---:|---|---:|---|",
+        ]
+        for name, oname, cnt, wk, wv, ok, _ in rows:
+            lines.append(f"| `{name}` | {oname} | {cnt} | `{wk}` | `{wv:.3e}` | {'PASS' if ok else 'FAIL'} |")
+        lines.append("")
+        for name, oname, _, _, _, _, errs in rows:
+            lines.append(f"## `{name}` vs {oname}")
+            lines.append("")
+            lines.append("| 算子 | 最大绝对误差 |")
+            lines.append("|---|---:|")
+            for k, v in errs.items():
+                lines.append(f"| `{k}` | `{v:.3e}` |")
+            lines.append("")
+        with open(args.write_report, "w", encoding="utf-8") as f:
+            f.write("\n".join(lines))
+
+    if failed:
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

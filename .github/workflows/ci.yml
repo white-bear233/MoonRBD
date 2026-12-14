@@ -17,3 +17,19 @@ jobs:
       - run: moon check --target ${{ matrix.target }} --deny-warn
       - run: moon test --target ${{ matrix.target }} --deny-warn
       - run: moon run cmd/mvp_demo --target ${{ matrix.target }}
+
+  oracle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MoonBit
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Pinocchio and MuJoCo differential oracles
+        run: pip install --no-cache-dir pin mujoco numpy
+      - name: Run Pinocchio + MuJoCo differential verification
+        run: python3 oracle/verify_oracle.py --target wasm-gc --require-pinocchio --require-mujoco --tol 1e-10
