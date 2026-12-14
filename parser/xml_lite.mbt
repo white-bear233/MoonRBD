@@ -5,6 +5,7 @@ priv struct Node {
   path : String
   attrs : Map[String, String]
   children : Array[Node]
+  mut text : String
 }
 
 ///|
@@ -78,7 +79,111 @@ fn Reader::skip_to(r : Reader, end : String) -> Unit raise {
   while !r.starts(end) {
     ignore(r.take())
   }
-  r.i += end.length()
+  for _ in 0..<end.to_array().length() {
+    ignore(r.take())
+  }
+}
+
+///|
+fn Reader::skip_doctype(r : Reader) -> Unit raise {
+  let mut bracket_depth = 0
+  while true {
+    let c = r.take()
+    if c == '[' {
+      bracket_depth += 1
+    } else if c == ']' && bracket_depth > 0 {
+      bracket_depth -= 1
+    } else if c == '>' && bracket_depth == 0 {
+      break
+    }
+  }
+}
+
+///|
+fn unescape_xml(raw : String, line : Int32) -> String raise {
+  let chars = raw.to_array()
+  let out = StringBuilder()
+  let mut i = 0
+  while i < chars.length() {
+    if chars[i] != '&' {
+      out.write_char(chars[i])
+      i += 1
+      continue
+    }
+    let mut j = i + 1
+    while j < chars.length() && chars[j] != ';' {
+      j += 1
+    }
+    guard j < chars.length() else {
+      fail("unterminated XML entity at line " + line.to_string())
+    }
+    let ent = StringBuilder()
+    for k in (i + 1)..<j {
+      ent.write_char(chars[k])
+    }
+    let name = ent.to_string()
+    match name {
+      "lt" => out.write_char('<')
+      "gt" => out.write_char('>')
+      "amp" => out.write_char('&')
+      "quot" => out.write_char('"')
+      "apos" => out.write_char('\'')
+      _ => {
+        // Support numeric character references &#NNN; and &#xHHH;.
+        let ec = name.to_array()
+        if ec.length() >= 2 && ec[0] == '#' {
+          let mut code = 0
+          if ec.length() >= 3 && (ec[1] == 'x' || ec[1] == 'X') {
+            for k in 2..<ec.length() {
+              let ch = ec[k]
+              let d = if ch is ('0'..<='9') {
+                ch.to_int() - '0'.to_int()
+              } else if ch is ('a'..<='f') {
+                10 + ch.to_int() - 'a'.to_int()
+              } else if ch is ('A'..<='F') {
+                10 + ch.to_int() - 'A'.to_int()
+              } else {
+                fail(
+                  "invalid hex XML entity &" +
+                  name +
+                  "; at line " +
+                  line.to_string(),
+                )
+              }
+              code = code * 16 + d
+            }
+          } else {
+            for k in 1..<ec.length() {
+              let ch = ec[k]
+              guard ch is ('0'..<='9') else {
+                fail(
+                  "invalid numeric XML entity &" +
+                  name +
+                  "; at line " +
+                  line.to_string(),
+                )
+              }
+              code = code * 10 + (ch.to_int() - '0'.to_int())
+            }
+          }
+          match Int32::to_char(code) {
+            Some(ch) => out.write_char(ch)
+            None =>
+              fail(
+                "invalid XML char code &" +
+                name +
+                "; at line " +
+                line.to_string(),
+              )
+          }
+        } else {
+          fail("unknown XML entity &" + name + "; at line " + line.to_string())
+        }
+      }
+    }
+    i = j + 1
+  }
+  out.to_string()
 }
 
 ///|
@@ -87,22 +192,43 @@ fn parse_xml(source : String) -> Node raise {
   let stack : Array[Node] = []
   let mut root : Node? = None
   while r.i < r.chars.length() {
-    r.spaces()
-    if r.i == r.chars.length() {
-      break
+    if stack.is_empty() {
+      r.spaces()
+      if r.i == r.chars.length() {
+        break
+      }
     }
     if r.starts("<!--") {
-      r.i += 4
       r.skip_to("-->")
       continue
     }
     if r.starts("<?") {
-      r.i += 2
       r.skip_to("?>")
       continue
     }
+    if r.starts("<![CDATA[") {
+      for _ in 0..<9 {
+        ignore(r.take())
+      }
+      let buf = StringBuilder()
+      while !r.starts("]]>") {
+        buf.write_char(r.take())
+      }
+      for _ in 0..<3 {
+        ignore(r.take())
+      }
+      if stack.last() is Some(cur) {
+        cur.text = cur.text + buf.to_string()
+      }
+      continue
+    }
+    if r.starts("<!DOCTYPE") || r.starts("<!doctype") {
+      r.skip_doctype()
+      continue
+    }
     if r.starts("</") {
-      r.i += 2
+      ignore(r.take())
+      ignore(r.take())
       let tag = r.token()
       r.spaces()
       guard r.take() == '>' && stack.pop() is Some(n) && n.name == tag else {
@@ -110,10 +236,30 @@ fn parse_xml(source : String) -> Node raise {
       }
       continue
     }
-    let line = r.line
-    guard r.take() == '<' else {
-      fail("expected element at line " + line.to_string())
+    if r.chars[r.i] != '<' {
+      guard stack.last() is Some(cur) else {
+        fail("unexpected text outside root at line " + r.line.to_string())
+      }
+      let line = r.line
+      let buf = StringBuilder()
+      while r.i < r.chars.length() && r.chars[r.i] != '<' {
+        buf.write_char(r.take())
+      }
+      let raw_text = buf.to_string()
+      let mut has_non_space = false
+      for ch in raw_text.to_array() {
+        if !space(ch) {
+          has_non_space = true
+          break
+        }
+      }
+      if has_non_space {
+        cur.text = cur.text + unescape_xml(raw_text, line)
+      }
+      continue
     }
+    let line = r.line
+    ignore(r.take()) // consume '<'
     let name = r.token()
     let parent = stack.last()
     let path = (match parent {
@@ -122,7 +268,7 @@ fn parse_xml(source : String) -> Node raise {
       }) +
       "/" +
       name
-    let n : Node = { name, line, path, attrs: Map([]), children: [], }
+    let n : Node = { name, line, path, attrs: Map([]), children: [], text: "", }
     while true {
       r.spaces()
       if r.starts("/>") || r.starts(">") {
@@ -136,6 +282,7 @@ fn parse_xml(source : String) -> Node raise {
       guard quote == '"' || quote == '\'' else {
         n.bad(key, "expected quoted value")
       }
+      let attr_line = r.line
       let value = StringBuilder()
       while true {
         let c = r.take()
@@ -145,7 +292,7 @@ fn parse_xml(source : String) -> Node raise {
         value.write_char(c)
       }
       guard !n.attrs.contains(key) else { n.bad(key, "duplicate attribute") }
-      n.attrs[key] = value.to_string()
+      n.attrs[key] = unescape_xml(value.to_string(), attr_line)
     }
     match parent {
       Some(p) => p.children.push(n)
@@ -155,9 +302,10 @@ fn parse_xml(source : String) -> Node raise {
       }
     }
     if r.starts("/>") {
-      r.i += 2
+      ignore(r.take())
+      ignore(r.take())
     } else {
-      r.i += 1
+      ignore(r.take())
       stack.push(n)
     }
   }
@@ -197,10 +345,10 @@ fn Node::need(n : Node, k : String) -> Node raise {
 }
 
 ///|
-fn Node::numbers(n : Node, k : String, count : Int32) -> Array[Double] raise {
+fn parse_double_list(n : Node, k : String, raw : String) -> Array[Double] raise {
   let values : Array[Double] = []
   let s = StringBuilder()
-  for c in (n.attr(k) + " ").to_array() {
+  for c in (raw + " ").to_array() {
     if space(c) {
       if s.to_string() != "" {
         let x = @string.parse_double(s.to_string()) catch {
@@ -214,6 +362,12 @@ fn Node::numbers(n : Node, k : String, count : Int32) -> Array[Double] raise {
       s.write_char(c)
     }
   }
+  values
+}
+
+///|
+fn Node::numbers(n : Node, k : String, count : Int32) -> Array[Double] raise {
+  let values = parse_double_list(n, k, n.attr(k))
   guard values.length() == count else {
     n.bad(k, "incorrect number of components")
   }
@@ -223,6 +377,19 @@ fn Node::numbers(n : Node, k : String, count : Int32) -> Array[Double] raise {
 ///|
 fn Node::scalar(n : Node, k : String) -> Double raise {
   n.numbers(k, 1)[0]
+}
+
+///|
+fn Node::optional_scalar(
+  n : Node,
+  k : String,
+  fallback : Double,
+) -> Double raise {
+  if n.attrs.contains(k) {
+    n.scalar(k)
+  } else {
+    fallback
+  }
 }
 
 ///|
