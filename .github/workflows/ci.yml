@@ -17,6 +17,7 @@ jobs:
       - run: moon check --target ${{ matrix.target }} --deny-warn
       - run: moon test --target ${{ matrix.target }} --deny-warn
       - run: moon run cmd/mvp_demo --target ${{ matrix.target }}
+      - run: moon run cmd/moonrbd --target ${{ matrix.target }}
 
   oracle:
     runs-on: ubuntu-latest

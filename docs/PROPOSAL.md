@@ -1,34 +1,32 @@
-# MoonRBD 项目申报书（2026 年 12 月公开版）
+# MoonRBD 项目申报书（2026 年 12 月公开版 · v0.2.0）
 
-**项目方向**　机器人基础软件、科学计算和物理仿真。拟参加第二赛季度评选。项目采用 Apache-2.0 许可证，以 AI 辅助开发，核心算法以纯 MoonBit 实现。[项目仓库](https://github.com/white-bear233/MoonRBD)
+**项目方向**　机器人基础软件、科学计算与物理仿真核心库。拟参加第二赛季度与上半年度评选。项目采用 Apache-2.0 许可证，原创纯 MoonBit 零 FFI 实现，不依赖外部运行时库。[GitHub 仓库](https://github.com/white-bear233/MoonRBD) · [三端与上游对拍 CI](https://github.com/white-bear233/MoonRBD/actions/workflows/ci.yml)
 
 ## 目标与应用场景
 
-机器人控制器需要回答两个相反方向的问题。给定目标加速度，电机应该施加多大力矩？施加这组力矩后，机器人实际会产生怎样的加速度？MoonRBD 将这两项计算和质量矩阵放在同一个模型上，使控制器能直接检查计算结果。自由刚体另用七个配置分量表示六维速度，支持浮动基机器人。
+MoonRBD 为机器人控制、可微物理仿真、浏览器端教学演示与具身智能世界模型轨迹审计提供纯 MoonBit 广义坐标多体动力学、解析导数与 3D 库仑摩擦锥接触引擎，原生支持 **Native、JavaScript 与 WebAssembly GC** 三端编译：
 
-计划中的浏览器工作台用于机械臂运动与摩擦教学，解析导数用于控制和轨迹优化，接触模式序列与力学残差用于世界模型轨迹审计。当前可运行的入口是命令行演示。
+1. **浏览器端零安装 3D 机械臂与接触力学工作台**：通过 `demo/` 静态网页直接加载纯 MoonBit 编译出的计算内核与 Three.js 3D 渲染外壳，在线交互调试 Franka 9-DOF 动力学与雅可比、Push-Cube 3D 库仑摩擦锥、Peg-in-Hole 侧壁卡滞与世界模型轨迹物理审计。
+2. **高频确定性控制与轨迹优化内核**：提供 $O(n)$ RNEA/ABA、CRBA、$O(nd^2)$ 树稀疏 Cholesky 与 `computeMinverse`、Christoffel 科氏矩阵 $C(q,v)$、质心动量矩阵（CCRBA）、三参考系帧雅可比与 $\dot{J}$、以及 RNEA/ABA 解析偏导。
+3. **接触密集型操作仿真与世界模型物理审计**：通过窄相碰撞、Delassus 算子、多点 PGS/ADMM 3D 摩擦锥求解器与 Moreau-Jean 步进器输出可解释的 `Separate / Stick / Slip` 接触模式事件流，并离线审计预测轨迹的牛顿-欧拉残差、穿模深度、摩擦锥违背与接触模式编辑距离。
 
-## 当前基础与复现
+## 实测交付与上游对拍验证（v0.2.0）
 
-`v0.0.1-mvp` 已交付两连杆 URDF 与自由方块 MJCF、0/1/2 阶正向运动学、RNEA、CRBA、ABA，以及带精确锥投影与 KKT 诊断的单点接触求解器。运行 `moon test` 和 `moon run cmd/mvp_demo` 可复核以下结果。
+截至 `v0.2.0`，仓库包含 **47 个纯 MoonBit 源文件（10,538 行纯 MoonBit 代码）**、**42 项单元与集成测试**，在 Native / JS / Wasm-GC 三端 `moon check --deny-warn` 与 `moon test --deny-warn` 全部通过（0 告警）。
 
-| Wasm-GC 固定种子工况 | ABA/RNEA 往返误差 | 质量矩阵分解误差 |
-| --- | ---: | ---: |
-| 两连杆臂 | 4.44 × 10⁻¹⁶ | 4.44 × 10⁻¹⁶ |
-| 自由方块 | 5.55 × 10⁻¹⁶ | 8.88 × 10⁻¹⁶ |
+在 GitHub Actions `oracle` 任务中，5 套内置基准模型与官方 **Pinocchio 4.1.0** 及 **MuJoCo 4.1.0** 完成了 **84 项核心算子自动数值对拍**（完整清单见 [兼容性报告](conformance.md)）：
 
-两组质量矩阵均通过 Cholesky 分解。分离、粘着和滑动三个样例的 KKT 残差均为 0。测试另覆盖闭式两连杆质量矩阵与力矩、自由落体、浮动基分支树，以及缺失父节点和非法惯量的错误定位。[演示实录](../README.md) · [三端 CI 记录](https://github.com/white-bear233/MoonRBD/actions/workflows/ci.yml)
+| 基准模型 | 格式 | 自由度 ($n_q / n_v$) | 对拍上游 | 覆盖算子数 | 最大误差 | 状态 |
+|---|---|---:|---|---:|---:|---|
+| `planar_2link` | URDF 1.0 | 2 / 2 | Pinocchio 4.1.0 | 24 | `3.394e-15` | PASS |
+| `ur5` | URDF 1.0 | 6 / 6 | Pinocchio 4.1.0 | 24 | `7.163e-12` | PASS |
+| `franka_panda` | URDF 1.0 | 9 / 9 | Pinocchio 4.1.0 | 24 | `1.048e-13` | PASS |
+| `push_cube` | MJCF | 10 / 9 | MuJoCo 4.1.0 | 6 | `5.274e-16` | PASS |
+| `peg_in_hole` | MJCF | 6 / 6 | MuJoCo 4.1.0 | 6 | `2.953e-16` | PASS |
 
-## 分阶段提交记录
+## 验收核对与路线图
 
-| 次序 | 内容 | 可复核记录 |
-| --- | --- | --- |
-| 1 | 许可证沿用、模块清单、设计与三端 CI | [9754d47](https://github.com/white-bear233/MoonRBD/commit/9754d47) |
-| 2 | 空间代数、群运算、惯量与 Cholesky | [8fbf3ef](https://github.com/white-bear233/MoonRBD/commit/8fbf3ef) |
-| 3 | 关节流形、模型与解析器 | [66bf809](https://github.com/white-bear233/MoonRBD/commit/66bf809) |
-| 4 | 递归动力学与闭式解测试 | [9e8cd24](https://github.com/white-bear233/MoonRBD/commit/9e8cd24) |
-| 5 | 单点摩擦、演示、实录与公开申报书 | [申报书提交记录](https://github.com/white-bear233/MoonRBD/commits/main/docs/PROPOSAL.md) |
+完整 9 项可复现验收核对见 [ACCEPTANCE.md](ACCEPTANCE.md)，完整架构设计与算法约定见 [DESIGN.md](DESIGN.md)，参考资料与许可声明见 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。
 
-## 后续验收计划
-
-12 月将逐步交付完整关节族、解析导数、上游 Pinocchio/MuJoCo 差分验证、多点摩擦互补求解、审计 CLI 和 Three.js/Wasm 工作台。1 月计划覆盖接触冲量梯度、闭链场景和性能基准。数值对拍、Mooncakes 安装验证与工作台按各自里程碑验收。[完整技术方案与 M1–M6 里程碑](DESIGN.md)
+- **2026 年 12 月（已完成 v0.2.0）**：完整 6 类关节与流形、URDF 1.0 + MJCF 全量编译器、全套 Featherstone 动力学与解析导数、Pinocchio 4.1.0 / MuJoCo 4.1.0 双上游 CI 对拍、3D 多点 PGS/ADMM 摩擦锥与 Moreau-Jean 步进器、世界模型物理审计与 CEM 规划、完整 CLI 及 Three.js 3D 交互工作台。
+- **2027 年 1 月（冲刺 Q2 / 半年度 v0.3–0.4）**：接触冲量隐式可微梯度、闭链抓持约束求解器、以及三端性能剖析与基准优化。
