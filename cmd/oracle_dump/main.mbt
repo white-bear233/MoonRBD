@@ -115,6 +115,8 @@ fn dump_case(
     fid,
     LocalWorldAligned,
   )
+  let rd = @deriv.compute_rnea_derivatives(m, d, q, v, a, g=m.gravity)
+  let ad = @deriv.compute_aba_derivatives(m, d, q, v, tau, g=m.gravity)
   let sb = StringBuilder()
   sb.write_string("{")
   sb.write_string("\"name\":" + json_str(name) + ",")
@@ -151,7 +153,12 @@ fn dump_case(
   sb.write_string("\"j_world\":" + json_mat(j_world) + ",")
   sb.write_string("\"j_lwa\":" + json_mat(j_lwa) + ",")
   sb.write_string("\"dj_local\":" + json_mat(dj_local) + ",")
-  sb.write_string("\"dj_lwa\":" + json_mat(dj_lwa))
+  sb.write_string("\"dj_lwa\":" + json_mat(dj_lwa) + ",")
+  sb.write_string("\"rnea_dtau_dq\":" + json_mat(rd.dtau_dq) + ",")
+  sb.write_string("\"rnea_dtau_dv\":" + json_mat(rd.dtau_dv) + ",")
+  sb.write_string("\"aba_da_dq\":" + json_mat(ad.da_dq) + ",")
+  sb.write_string("\"aba_da_dv\":" + json_mat(ad.da_dv) + ",")
+  sb.write_string("\"aba_da_dtau\":" + json_mat(ad.da_dtau))
   sb.write_string("}")
   sb.to_string()
 }

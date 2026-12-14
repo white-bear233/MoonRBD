@@ -137,9 +137,20 @@ def verify_mujoco_case(case):
     sid = mujoco.mj_name2id(mj_model, mujoco.mjtObj.mjOBJ_SITE, case["frame_name"])
     site_pos = mj_data.site_xpos[sid]
 
-    # Total mass & CoM (excluding world body 0)
-    total_mass = float(np.sum(mj_model.body_mass[1:]))
-    com = np.sum(mj_model.body_mass[1:, None] * mj_data.xipos[1:], axis=0) / total_mass
+    # Movable total mass & CoM (bodies with a movable ancestor DOF, matching Pinocchio/MoonRBD)
+    movable = []
+    for bid in range(1, mj_model.nbody):
+        cur = bid
+        has_dof = False
+        while cur > 0:
+            if mj_model.body_dofnum[cur] > 0:
+                has_dof = True
+                break
+            cur = int(mj_model.body_parentid[cur])
+        if has_dof:
+            movable.append(bid)
+    total_mass = float(np.sum(mj_model.body_mass[movable]))
+    com = np.sum(mj_model.body_mass[movable, None] * mj_data.xipos[movable], axis=0) / total_mass
 
     # Kinetic energy: 0.5 * v^T M v
     ke_mj = float(0.5 * qvel @ M_mj @ qvel)
@@ -197,9 +208,19 @@ def verify_pinocchio_case(case):
     J_world = pin.getFrameJacobian(model, data, fid, pin.ReferenceFrame.WORLD)
     J_lwa = pin.getFrameJacobian(model, data, fid, pin.ReferenceFrame.LOCAL_WORLD_ALIGNED)
 
+    pin.forwardKinematics(model, data, q, v)
     pin.computeJointJacobiansTimeVariation(model, data, q, v)
+    pin.updateFramePlacements(model, data)
     dJ_local = pin.getFrameJacobianTimeVariation(model, data, fid, pin.ReferenceFrame.LOCAL)
     dJ_lwa = pin.getFrameJacobianTimeVariation(model, data, fid, pin.ReferenceFrame.LOCAL_WORLD_ALIGNED)
+
+    pin.computeRNEADerivatives(model, data, q, v, a)
+    dtau_dq = data.dtau_dq.copy()
+    dtau_dv = data.dtau_dv.copy()
+    pin.computeABADerivatives(model, data, q, v, tau)
+    da_dq = data.ddq_dq.copy()
+    da_dv = data.ddq_dv.copy()
+    da_dtau = np.triu(data.Minv) + np.triu(data.Minv, 1).T
 
     errs = {
         "frame_pos": max_err(case["frame_pos"], fpose.translation),
@@ -221,6 +242,11 @@ def verify_pinocchio_case(case):
         "j_lwa": max_err(case["j_lwa"], J_lwa),
         "dj_local": max_err(case["dj_local"], dJ_local),
         "dj_lwa": max_err(case["dj_lwa"], dJ_lwa),
+        "rnea_dtau_dq": max_err(case["rnea_dtau_dq"], dtau_dq),
+        "rnea_dtau_dv": max_err(case["rnea_dtau_dv"], dtau_dv),
+        "aba_da_dq": max_err(case["aba_da_dq"], da_dq),
+        "aba_da_dv": max_err(case["aba_da_dv"], da_dv),
+        "aba_da_dtau": max_err(case["aba_da_dtau"], da_dtau),
     }
     return errs
 
@@ -272,6 +298,9 @@ def main():
                 failed = True
             rows.append((name, oracle_name, len(errs), worst_k, worst_v, ok, errs))
             print(f"[{'PASS' if ok else 'FAIL'}] {name:14s} vs {oracle_name:18s} | {len(errs):2d} ops | max err ({worst_k}) = {worst_v:.3e}")
+            if not ok:
+                for ek, ev in sorted(errs.items(), key=lambda x: -x[1]):
+                    print(f"       {ek:16s} = {ev:.3e}")
         elif fmt == "mjcf" and HAS_MUJOCO:
             errs = verify_mujoco_case(case)
             oracle_name = f"MuJoCo {mujoco.__version__}"
@@ -282,6 +311,9 @@ def main():
                 failed = True
             rows.append((name, oracle_name, len(errs), worst_k, worst_v, ok, errs))
             print(f"[{'PASS' if ok else 'FAIL'}] {name:14s} vs {oracle_name:18s} | {len(errs):2d} ops | max err ({worst_k}) = {worst_v:.3e}")
+            if not ok:
+                for ek, ev in sorted(errs.items(), key=lambda x: -x[1]):
+                    print(f"       {ek:16s} = {ev:.3e}")
         else:
             print(f"[SKIP] {name:14s} ({fmt}) - oracle package not installed in this environment")
 

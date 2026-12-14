@@ -100,7 +100,20 @@ pub fn compute_minverse(
 }
 
 ///|
-/// Total mass and world-frame center of mass at configuration `q`.
+fn is_world_fixed(m : @model.Model, idx : Int32) -> Bool {
+  let mut cur = idx
+  while cur >= 0 {
+    if m.joints[cur].width > 0 {
+      return false
+    }
+    cur = m.joints[cur].body.parent
+  }
+  true
+}
+
+///|
+/// Total movable mass and world-frame center of mass at configuration `q`
+/// (excludes bodies rigidly welded to the static world, matching Pinocchio `centerOfMass`).
 pub fn center_of_mass(
   m : @model.Model,
   d : @model.Data,
@@ -110,6 +123,9 @@ pub fn center_of_mass(
   let mut total = 0.0
   let mut weighted = @math.zero()
   for i in 0..<m.joints.length() {
+    if is_world_fixed(m, i) {
+      continue
+    }
     let bi = m.joints[i].body.inertia
     if bi.mass > 0 {
       total += bi.mass
@@ -144,15 +160,21 @@ pub fn ccrba(
 ) -> CentroidalResult raise {
   forward_kinematics(m, d, q, v~)
   let n = m.joints.length()
-  let comp = Array::makei(n, fn(i) { m.joints[i].body.inertia })
+  let comp = Array::makei(n, fn(i) {
+    if is_world_fixed(m, i) {
+      @math.massless()
+    } else {
+      m.joints[i].body.inertia
+    }
+  })
   let mut total_world = @math.massless()
   for back in 0..<n {
     let i = n - 1 - back
     d.composite_inertia[i] = comp[i]
     let p = m.joints[i].body.parent
-    if p >= 0 {
+    if p >= 0 && !is_world_fixed(m, p) {
       comp[p] = comp[p].plus(d.relative[i].act_inertia(comp[i]))
-    } else {
+    } else if !is_world_fixed(m, i) {
       total_world = total_world.plus(d.world[i].act_inertia(comp[i]))
     }
   }
