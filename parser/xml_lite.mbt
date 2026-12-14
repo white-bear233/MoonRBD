@@ -375,6 +375,11 @@ fn Node::numbers(n : Node, k : String, count : Int32) -> Array[Double] raise {
 }
 
 ///|
+fn Node::any_numbers(n : Node, k : String) -> Array[Double] raise {
+  parse_double_list(n, k, n.attr(k))
+}
+
+///|
 fn Node::scalar(n : Node, k : String) -> Double raise {
   n.numbers(k, 1)[0]
 }
@@ -389,6 +394,43 @@ fn Node::optional_scalar(
     n.scalar(k)
   } else {
     fallback
+  }
+}
+
+///|
+fn parse_int_string(n : Node, k : String, raw : String) -> Int32 raise {
+  let chars = raw.to_array()
+  let mut i = 0
+  while i < chars.length() && space(chars[i]) {
+    i += 1
+  }
+  let mut end = chars.length()
+  while end > i && space(chars[end - 1]) {
+    end -= 1
+  }
+  guard i < end else { n.bad(k, "expected integer") }
+  let mut sign = 1
+  if chars[i] == '-' {
+    sign = -1
+    i += 1
+  } else if chars[i] == '+' {
+    i += 1
+  }
+  guard i < end else { n.bad(k, "expected integer") }
+  let mut acc = 0
+  for idx in i..<end {
+    let c = chars[idx]
+    guard c is ('0'..<='9') else { n.bad(k, "expected integer") }
+    acc = acc * 10 + (c.to_int() - '0'.to_int())
+  }
+  sign * acc
+}
+
+///|
+fn Node::optional_int(n : Node, k : String, fallback : Int32) -> Int32 raise {
+  match n.attrs.get(k) {
+    Some(s) => parse_int_string(n, k, s)
+    None => fallback
   }
 }
 
