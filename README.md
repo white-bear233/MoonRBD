@@ -1,99 +1,178 @@
-# MoonRBD
+<h1 align="center">MoonRBD</h1>
 
-[![CI (Native / JS / Wasm-GC + Pinocchio & MuJoCo Oracle)](https://github.com/white-bear233/MoonRBD/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/white-bear233/MoonRBD/actions/workflows/ci.yml)
+<p align="center">
+  <strong>纯 MoonBit 机器人多体动力学库</strong><br>
+  计算关节力矩和解析导数，模拟摩擦接触，检查预测轨迹是否符合物理规律。
+</p>
 
-**MoonRBD** 是纯 MoonBit（零 FFI、仅依赖 `moonbitlang/core`）编写的机器人多体动力学、解析可微计算、3D 库仑摩擦锥接触力学与具身世界模型物理审计引擎，原生支持 **Native、JavaScript 与 WebAssembly GC** 三端编译。
+<p align="center">
+  <a href="https://github.com/white-bear233/MoonRBD/actions/workflows/ci.yml"><img src="https://github.com/white-bear233/MoonRBD/actions/workflows/ci.yml/badge.svg?branch=main" alt="三端构建与数值验证"></a>
+  <a href="moon.mod"><img src="https://img.shields.io/badge/Native-JS_%C2%B7_Wasm--GC-3658a4" alt="Native、JavaScript 与 Wasm-GC"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-087975" alt="Apache-2.0"></a>
+</p>
 
-- **5 套内置工业与操作基准模型**：`planar_2link`（2-DOF URDF）、`ur5`（6-DOF URDF）、`franka_panda`（7-DOF 臂 + 2-DOF 平行夹爪 URDF）、`push_cube`（3-DOF 推臂 + 自由方块 MJCF）、`peg_in_hole`（6-DOF 轴孔插装 MJCF）。
-- **双上游数值对拍全绿**：GitHub CI 自动与官方 **Pinocchio 4.1.0**（每模型 24 项算子，误差 `3.39e-15` ~ `7.16e-12`）及 **MuJoCo 4.1.0**（每模型 6 项算子，误差 `2.95e-16` ~ `5.27e-16`）持续差分对拍（共 84 项算子检查）。
-- **零后端 3D 浏览器工作台**：纯 MoonBit 核心直接编译为 ESM 模块驱动 Three.js 3D 视图，内置 Franka 动力学探针、Push-Cube 3D 半透明摩擦锥、Peg-in-Hole 侧壁卡滞诊断与世界模型轨迹物理审计（支持上传自定义 JSON 轨迹）。
+<p align="center">
+  <a href="#快速开始">快速开始</a> ·
+  <a href="docs/media/workbench.mp4?raw=true">24 秒实录</a> ·
+  <a href="#用-moonbit-计算关节力矩">代码示例</a> ·
+  <a href="docs/conformance.md">数值验证</a>
+</p>
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/franka-still.webp">
+  <img width="100%" src="docs/media/franka-gravity.webp" alt="Franka Panda 从 Ready 伸向 Reach，虚线标出夹爪末端轨迹，左侧七根条形图随姿态更新各关节的重力补偿力矩">
+</picture>
+
+Franka Panda 从 `Ready` 伸到 `Reach`，第二关节的重力补偿力矩从 **−11.4 N·m** 变为 **−47.2 N·m**。动图用简化模型展示 [MoonRBD 逐帧计算的位姿和力矩](demo_bridge/bridge.mbt)，虚线是夹爪末端的运动轨迹。
 
 ## 快速开始
 
-实测工具链：`moonc v1.0.0-rc2`（零告警 `--deny-warn` 通过）。
+```sh
+git clone https://github.com/white-bear233/MoonRBD.git
+cd MoonRBD
+```
+
+**浏览器演示**　仓库已包含编译好的 [MoonBit JS 模块](demo/moonrbd_core.mjs)。用 [Node.js](https://nodejs.org/) 启动静态服务器，即可试用[四个场景](#工作台演示)。
 
 ```sh
-# 1. 运行全部 42 项单元与集成测试（默认 wasm-gc，可切换 --target js 或 native）
-moon test --deny-warn
-moon test --target js --deny-warn
+npx --yes http-server@14.1.1 demo -a 127.0.0.1 -p 8080 -c-1
+```
 
-# 2. 运行完整 CLI 工具（inspect / dynamics / sim / audit / plan / bench）
-moon run cmd/moonrbd
+打开 [http://127.0.0.1:8080/](http://127.0.0.1:8080/)。浏览器从 jsDelivr 加载 Three.js，仿真和轨迹审计都在本机运行。
+
+**命令行仿真**　在另一个终端进入仓库目录。安装 [MoonBit 工具链](https://www.moonbitlang.com/download/) 后，运行一次 80 步推块仿真。
+
+```sh
+moon run cmd/moonrbd -- sim --model push_cube --solver admm --steps 80
+```
+
+方块在第 10 步接触桌面，第 25 步开始滑动。
+
+```text
+[step 10 t=0.04s] pair(0,4): Separate -> Stick (MakeContact)
+[step 25 t=0.1s] pair(0,4): Stick -> Slip (StickToSlip)
+```
+
+## 工作台演示
+
+[下载带中文字幕的工作台实录](docs/media/workbench.mp4?raw=true)（MP4，24 秒，约 1.5 MB）。点击截图查看完整界面。
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>00:00　重力补偿</strong><br><br>
+      <a href="docs/media/franka.webp"><img src="docs/media/franka.webp" alt="Franka 工作台的关节滑块、力矩条形图、质心与末端坐标系"></a><br><br>
+      选择 <code>Reach</code>，再拖动第二关节的滑块。左侧显示重力补偿力矩，右上角同步更新夹爪末端坐标和雅可比奇异值。
+    </td>
+    <td width="50%" valign="top">
+      <strong>00:06　摩擦锥</strong><br><br>
+      <a href="docs/media/push-cube.webp"><img src="docs/media/push-cube.webp" alt="推力达到 7.5 N，方块滑动时四角的摩擦锥变为橙色"></a><br><br>
+      选择 <code>Rubber</code>（μ = 0.85）。点击 <code>StickToSlip</code>，摩擦锥由绿变橙。跳到 <code>SlipToStick</code>，看方块何时停住。
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>00:12　轴孔插装</strong><br><br>
+      <a href="docs/media/peg-in-hole.webp"><img src="docs/media/peg-in-hole.webp" alt="偏置插装时轴压向孔壁，工作台显示侧向接触力与 JAMMED 判定"></a><br><br>
+      选择 <code>Centered Smooth</code>，轴下移 52.0 mm。切到 <code>Sidewall Jam</code>，初始偏移 4 mm，侧向力为 26 N，轴卡在孔壁上。
+    </td>
+    <td width="50%" valign="top">
+      <strong>00:18　轨迹审计</strong><br><br>
+      <a href="docs/media/audit.webp"><img src="docs/media/audit.webp" alt="红色线框显示预测方块穿入桌面，左侧报告标出 24 mm 最大穿透和 220 N 最大动力学残差"></a><br><br>
+      从 <code>Clean Rollout</code> 切到 <code>Hallucination</code>，红色线框显示预测方块穿入桌面 24 mm。可下载 JSON 样例，修改后再上传检查。
+    </td>
+  </tr>
+</table>
+
+## 用 MoonBit 计算关节力矩
+
+复现首图的 `Reach` 姿态。前七个配置量是关节角（rad），最后两个是夹爪位移（m）。把速度和加速度设为零，逆动力学 `rnea` 给出重力补偿力矩，再用正向动力学 `aba` 检查手臂能否保持静止。
+
+在仓库下新建 `cmd/gravity/`，放入以下两个文件。
+
+<details>
+<summary><code>moon.pkg</code> · 导入模型、解析器和动力学算法</summary>
+
+```moonbit
+import {
+  "white-bear233/moonrbd/algo",
+  "white-bear233/moonrbd/fixtures",
+  "white-bear233/moonrbd/parser",
+}
+
+pkgtype(kind: "executable")
+```
+
+</details>
+
+`main.mbt`
+
+```moonbit
+fn main raise {
+  let robot = @parser.parse_urdf(@fixtures.franka_panda_urdf)
+  let data = robot.data()
+  let q = [0.0, 0.65, 0.0, -0.9, 0.0, 1.65, 0.78, 0.038, 0.038]
+  let zero = Array::make(robot.nv, 0.0)
+
+  let tau = @algo.rnea(robot, data, q, zero, zero, g=robot.gravity)
+  let acc = @algo.aba(robot, data, q, zero, tau, g=robot.gravity)
+  println("J2 = \{tau[1]} N·m")
+  println("a2 = \{acc[1]} rad/s²")
+}
+```
+
+运行 `moon run cmd/gravity`，第二关节的力矩约为 **−47.16 N·m**，回算角加速度约为 **−1.75 × 10⁻¹⁴ rad/s²**，在浮点精度内接近零。换用自己的模型时，把 XML 字符串交给 `parse_urdf` 或 `parse_mjcf`，并按关节顺序设置 `q`。
+
+## 按任务查找 API
+
+- **读取模型**　[parser](parser/) 解析 URDF 与 MJCF。[model](model/) 管理六类关节、坐标系和几何体。[五个内置模型](fixtures/models.mbt) 包括两连杆臂、UR5、Franka Panda、推块与轴孔插装。
+- **计算动力学**　[algo](algo/) 提供 RNEA、ABA、质量矩阵、质心和帧雅可比。[deriv](deriv/) 计算力矩或加速度对状态与输入的解析导数。[math](math/) 提供空间代数与树稀疏 Cholesky 分解。
+- **仿真与规划**　[contact](contact/) 用 PGS 或 ADMM 求解多点库仑摩擦，通过 Moreau–Jean 步进追踪接触事件。[planner](planner/) 用交叉熵法（CEM）搜索推块动作。
+- **审计轨迹**　[audit](audit/) 逐帧检查运动学一致性、穿透、动力学残差、摩擦约束和接触模式，支持导出 JSON 与 CSV。
+
+<details>
+<summary>命令行示例 · 模型检查、动力学、仿真、审计、规划与基准测试</summary>
+
+```sh
 moon run cmd/moonrbd -- inspect --model franka_panda
 moon run cmd/moonrbd -- dynamics --model ur5 --json
-moon run cmd/moonrbd -- sim --model push_cube --solver admm --steps 80
+moon run cmd/moonrbd -- sim --model peg_in_hole --solver pgs --steps 80
+moon run cmd/moonrbd -- audit
 moon run cmd/moonrbd -- audit --corrupt
 moon run cmd/moonrbd -- plan
 moon run cmd/moonrbd -- bench --iters 200
-
-# 3. 启动零后端 3D 交互工作台（静态页面直接运行编译好的纯 MoonBit 内核）
-python -m http.server 8080
-# 浏览器打开 http://localhost:8080/demo/
 ```
 
-如需从 MoonBit 源码重新构建浏览器计算内核 `demo/moonrbd_core.mjs`：
+`audit --corrupt` 使用独立的命令行样例，注入 22 mm 穿透和 2.2 m/s 速度跳变。默认 `plan` 的目标是让方块沿 x、y 方向分别移动 80 mm 和 30 mm。
+
+</details>
+
+## 数值验证
+
+[v0.2.0](moon.mod) 的计算内核只依赖 MoonBit 标准库。CI 在 **Native、JavaScript、Wasm-GC** 上分别运行 42 项测试，另在 Wasm-GC 上用 Python 调用 Pinocchio 和 MuJoCo 做独立数值对照。
+
+| 对照库 | 模型 × 检查项 | 最大误差 |
+| --- | ---: | ---: |
+| Pinocchio | 3 × 24 | `7.163e-12` |
+| MuJoCo | 2 × 6 | `5.274e-16` |
+
+[验证报告](docs/conformance.md) 中 **84 项检查全部通过**，误差阈值为 `1e-10`。Pinocchio 对照包含解析导数，MuJoCo 对照覆盖质量、质心、`site` 的世界坐标、质量矩阵、逆动力学与动能。摩擦和接触模式由[求解器测试](contact/multi_solver_test.mbt)与[操作场景回归](contact/manipulation_test.mbt)验证。
+
+<details>
+<summary>本地测试与浏览器内核构建</summary>
+
+实测工具链为 `moonc v1.0.0-rc2`。JS 测试需要 Node.js，Native 需要本机 C 工具链。
 
 ```sh
-./demo/build_core.sh        # Linux / macOS
-# 或 PowerShell: .\demo\build_core.ps1
+moon fmt --check
+moon check --deny-warn
+moon test --deny-warn
+moon test --target js --deny-warn
+moon test --target native --deny-warn
 ```
 
-## 系统架构
+修改 [demo_bridge](demo_bridge/) 或其依赖后，在仓库根目录运行 `bash demo/build_core.sh`（Linux / macOS）或 `.\demo\build_core.ps1`（PowerShell），刷新页面即可加载新的 JS 模块。
 
-```mermaid
-flowchart LR
-    XML["URDF 1.0 / MJCF"] --> Parser["parser · 零依赖 XML + 模型编译器"]
-    Parser --> Model["model · 6 类关节流形 / Frame / Geom"]
-    Model --> Algo["algo · FK / RNEA / ABA / CRBA / Coriolis / CCRBA / J & dJ"]
-    Algo --> Deriv["deriv · RNEA & ABA 解析偏导"]
-    Model --> Contact["contact · 窄相碰撞 / Delassus / PGS & ADMM / Moreau-Jean"]
-    Contact --> Audit["audit · 世界模型轨迹物理与接触模式审计"]
-    Contact --> Planner["planner · 确定性接触感知 CEM 规划"]
-    Algo & Contact & Audit --> Bridge["demo_bridge -> Three.js 3D 工作台"]
-    Algo & Deriv & Contact & Audit & Planner --> CLI["cmd/moonrbd CLI"]
-```
+</details>
 
-## 模块清单（12 个核心子包，10,538 行纯 MoonBit）
-
-| 包 | 核心能力 |
-|---|---|
-| `math` | `Vec3`、`Mat3`（含循环 Jacobi 特征值）、`Quat`、`SO(3)/SE(3)` 李群指数/对数、6D Plücker `Motion`/`Force` 旋量、6×6 伴随变换、满足正定与主惯量三角不等式校验的 `Inertia`、稠密 Cholesky 与 Featherstone $O(nd^2)$ 树稀疏 `TreeCholesky` |
-| `model` | 拓扑有序运动树、`Model`/`Data` 分离与预分配；6 类关节（`Fixed`/`Revolute`/`Prismatic`/`Planar`/`Spherical`/`FreeFlyer`）、流形 `integrate`/`difference`/`interpolate`、命名 `Frame`、`JointLimit`/`JointDynamics`、`GeometryObject`、`ContactMaterial`、`ActuatorSpec` 与 `append_model` |
-| `parser` | 零依赖 XML 解析器（含行号与标签路径错误定位、CDATA/实体解码）；完整 URDF 1.0 编译器与 MJCF 编译器（`<compiler>`、`<option>`、嵌套 `<default>` 继承、多关节体、5 种姿态编码、`fullinertia`/复合几何惯量推导、`<site>`、`<actuator>`） |
-| `algo` | 0/1/2 阶 `forward_kinematics`、`rnea`（含 `f_ext`、`compute_generalized_gravity`、`non_linear_effects`）、`aba`（含 `f_ext`）、`crba`、树稀疏 `compute_minverse`、Christoffel 科氏矩阵 `compute_coriolis_matrix`、`center_of_mass`、`ccrba`（质心动量矩阵 $A_g, h_g$）、`jacobian_center_of_mass`、机械能、`LOCAL/WORLD/LOCAL_WORLD_ALIGNED` 帧雅可比及 $\dot{J}$ |
-| `deriv` | Carpentier & Mansard（RSS 2018）世界系 RNEA 解析导数（`dtau_dq`, `dtau_dv`, `dtau_da=M`）与隐函数定理 ABA 解析导数（`da_dq`, `da_dv`, `da_dtau=M^{-1}`） |
-| `contact` | 精确 3D 库仑摩擦锥欧氏投影与单点解析解；`Plane/Sphere/Box/Capsule/Cylinder/Ellipsoid` 窄相碰撞与 bitmask 过滤；接触雅可比 $J_c$ 与 Delassus 算子 $G = J_c M^{-1} J_c^\top + R$；块 3×3 PGS（含 2D 信赖域精确切向投影）与预分解 Cholesky + De Saxcé ADMM 多点摩擦求解器；Moreau-Jean 确定性步进器与 `MakeContact / BreakContact / StickToSlip / SlipToStick` 事件流 |
-| `audit` | 世界模型/策略预测轨迹离线物理审计：运动学积分一致性、几何穿模深度、牛顿-欧拉广义动力学残差、基于静态不确定接触补丁修正的 3D 摩擦锥/拉拔力违背、接触模式准确率与 Levenshtein 编辑距离、`0–100` 综合得分及 JSON/CSV 导出 |
-| `planner` | 零外部依赖确定性 Cross-Entropy Method（CEM）滚动时域规划器，支持控制多子步与接触模式加权代价 |
-| `fixtures` / `examples` | 5 套完整基准模型（`planar_2link`、`ur5`、`franka_panda`、`push_cube`、`peg_in_hole`）及最小示例 |
-| `cmd/moonrbd` / `cmd/mvp_demo` / `cmd/oracle_dump` | 完整命令行工具、MVP 演示入口、以及 Pinocchio/MuJoCo 差分对拍数据导出器 |
-| `demo_bridge` + `demo/` | 纯 MoonBit 编译的浏览器 ESM 内核与 4 场景 Three.js 3D 交互工作台 |
-
-## 上游数值差分对拍结果（CI 自动验证）
-
-详见 [docs/conformance.md](docs/conformance.md)（混合绝对/相对误差阈值 `< 1.0e-10`，84/84 算子全部 PASS）：
-
-| 基准模型 | 对拍上游 | 覆盖算子数 | 最大误差项 | 最大误差 | 状态 |
-|---|---|---:|---|---:|---|
-| `planar_2link` (2-DOF URDF) | Pinocchio 4.1.0 | 24 | `aba_da_dv` | `3.394e-15` | PASS |
-| `ur5` (6-DOF URDF) | Pinocchio 4.1.0 | 24 | `minv` | `7.163e-12` | PASS |
-| `franka_panda` (9-DOF URDF) | Pinocchio 4.1.0 | 24 | `aba_da_dq` | `1.048e-13` | PASS |
-| `push_cube` (10/9-DOF MJCF) | MuJoCo 4.1.0 | 6 | `rnea_tau` | `5.274e-16` | PASS |
-| `peg_in_hole` (6-DOF MJCF) | MuJoCo 4.1.0 | 6 | `rnea_tau` | `2.953e-16` | PASS |
-
-## 3D 交互工作台（4 大预设场景）
-
-启动本地静态服务器打开 `/demo/` 即可零后端体验：
-
-1. **Franka 7-DOF Dynamics Probe**：实时拖动 7 个手臂关节与平行夹爪，查看 3D 机械臂运动、质心球、TCP 坐标架、实时 RNEA 重力补偿力矩柱状图与 3×7 位置雅可比奇异值/可操作度。
-2. **Push-Cube 3D Friction-Cone Lab**：交互调节摩擦系数 $\mu$ 与推力 $F_x$，在 3D 场景中实时观察方块四角半透明库仑摩擦锥（绿=Stick / 橙=Slip / 灰=Separate）、三维接触力矢量及可点击跳转的接触模式切换事件流。
-3. **Peg-in-Hole Multi-Contact Diagnosis**：一键对比“居中平滑插装”与“侧壁高摩擦卡滞”，实时显示 4 壁槽体内胶囊轴的侧壁接触力、摩擦锥与插装深度诊断。
-4. **World-Model Rollout Physics Auditor**：叠加对比真实物理轨迹与注入穿模/速度跳变的“世界模型幻觉轨迹”，实时绘制穿模深度、RNEA 动力学残差与摩擦锥违背曲线，并支持本地 JSON 轨迹上传与样例下载。
-
-## 文档与许可
-
-- [完整架构设计 (docs/DESIGN.md)](docs/DESIGN.md)
-- [Pinocchio + MuJoCo 兼容性报告 (docs/conformance.md)](docs/conformance.md)
-- [12 月验收核对清单 (docs/ACCEPTANCE.md)](docs/ACCEPTANCE.md)
-- [公开申报书 (docs/PROPOSAL.md)](docs/PROPOSAL.md)
-- [参考资料与许可声明 (THIRD_PARTY_NOTICES.md)](THIRD_PARTY_NOTICES.md) · [Apache-2.0](LICENSE)
+[架构设计](docs/DESIGN.md) · [验收清单](docs/ACCEPTANCE.md) · [项目申报书](docs/PROPOSAL.md) · [第三方声明](THIRD_PARTY_NOTICES.md) · [Apache-2.0](LICENSE)
