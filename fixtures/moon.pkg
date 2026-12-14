@@ -1,0 +1,6 @@
+import {
+  "white-bear233/moonrbd/math",
+  "white-bear233/moonrbd/model",
+  "white-bear233/moonrbd/parser",
+  "white-bear233/moonrbd/algo",
+} for "test"
