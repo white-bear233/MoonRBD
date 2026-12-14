@@ -46,7 +46,7 @@ flowchart TB
     subgraph CORE["纯 MoonBit 通用多体动力学内核 (零 FFI / 零 IO)"]
         M1["math: SO3 / SE3 / Plucker 6D 空间代数 / 树稀疏线性代数"]
         M2["model: 运动树 Model / 预分配缓存 Data / 完整关节族与流形操作"]
-        M3["parser: URDF 解析器 + MJCF 核心子集编译器 + 诊断报告"]
+        M3["parser: URDF 1.0 + MJCF 全套编译器 + 诊断报告"]
         M4["algo: FK / 帧雅可比与 dJ_dt / RNEA / CRBA / ABA / Coriolis / Minv / 质心动量"]
         M5["deriv: RNEA 与 ABA 解析偏导 + 有限差分交叉验证"]
         M6["contact: 几何窄相检测 / Delassus 算子 / 3D 摩擦锥 PGS & ADMM / 接触模式分类 / Moreau-Jean 步进"]
@@ -90,14 +90,14 @@ MoonRBD/
 ├── moon.mod                       # 主模块声明 (Apache-2.0, moonc >= 1.0.0)
 ├── math/                          # Vec3, Mat3, Quat, SE3, Motion, Force, Inertia, DenseMat, TreeCholesky
 ├── model/                         # JointModel(6类关节), Body, Frame, Model, Data, 流形 integrate/difference
-├── parser/                        # URDF 解析器, MJCF 核心子集编译器, 严格结构与惯量正定性校验
+├── parser/                        # URDF 1.0 + MJCF 全套编译器, 严格结构与惯量正定/三角不等式校验
 ├── algo/                          # FK(0/1/2阶), Jacobian, dJ/dt, RNEA, CRBA, ABA, Coriolis, Minverse, Centroidal, Energy
 ├── deriv/                         # RNEA & ABA 解析偏导 (dtau/dq, dtau/dv, dtau/da, da/dq, da/dv, da/dtau)
 ├── contact/                       # 窄相几何碰撞, 接触流形, Delassus 算子, 3D 库仑摩擦锥 PGS/ADMM, 接触模式分类, 步进器
 ├── audit/                         # 世界模型物理残差与接触模式一致性审计 (独立应用子包)
 ├── planner/                       # 轻量 CEM 接触操作采样规划器 (独立应用子包)
 ├── cmd/                           # Native 命令行工具入口
-├── demo/                          # Wasm-GC / JS 浏览器 3D 交互工作台 (零安装在线体验)
+├── demo/                          # Three.js + MoonBit Wasm-GC 浏览器 3D 交互工作台 (零安装在线体验)
 ├── oracle/                        # Python Pinocchio & MuJoCo 差分测试脚本与固定金值夹具 (仅开发/CI使用)
 ├── fixtures/                      # 标准测试模型 (2-link, UR5, Franka Panda, Push-Cube, Peg-in-Hole)
 ├── docs/                          # 数学约定文档、API 手册、上游兼容性报表、性能基准报告
@@ -202,9 +202,9 @@ $$M(q)\ddot{q} + C(q, \dot{q})\dot{q} + g(q) = \tau + \sum_{k=1}^{K} J_{c,k}(q)^
 
 ---
 
-## 5. 浏览器 Wasm-GC 交互工作台（答辩杀手级演示）
+## 5. Three.js + Wasm-GC 浏览器 3D 交互工作台（答辩杀手级演示）
 
-MoonBit 编译到 **Wasm-GC / JS** 后，可在纯静态网页中 60fps 运行全套物理与接触动力学计算（无需任何后端服务器或 Python 环境）：
+MoonBit 编译到 **Wasm-GC / JS** 后，配合轻量 **Three.js** 3D 渲染外壳，可在纯静态网页中 60fps 运行全套物理与接触动力学计算（100% 物理与接触求解由纯 MoonBit 执行，无需任何后端服务器或 Python 环境）：
 
 - **4 个一键切换的内置场景**（评委打开网址点一下就能玩）：
   1. **Franka 7-DOF 动力学探针**：拖动关节角度/外力，实时观察空间雅可比奇异值、RNEA 力矩与质心位置；
@@ -224,11 +224,11 @@ MoonBit 编译到 **Wasm-GC / JS** 后，可在纯静态网页中 60fps 运行�
 |---|---|---|
 | **M0：工具链升级与预申报** | 12-11 ～ 12-12 | 升级本地 `moonc >= 1.0.0`，建公开仓库，提交一页 Markdown 申报书（**务必勾选「参加季度评选」**），抢先过初审领 300 元 MoonBit365 Token |
 | **M1：空间代数与树线性代数（3 commits）** | 12-13 ～ 12-15 | `math/` 全套（`Vec3/Mat3/Quat/SE3/Motion/Force/Inertia` + 树稀疏 Cholesky），完善数学恒等式单测与三端 CI |
-| **M2：完整运动树与模型解析器（3 commits）** | 12-16 ～ 12-18 | `model/`（6 类关节 + 流形操作 + `append_model` + 零分配 `Data`）与 `parser/`（完整 URDF + MJCF 核心子集编译器 + 严格错误诊断） |
+| **M2：完整运动树与模型解析器（3 commits）** | 12-16 ～ 12-18 | `model/`（6 类关节 + 流形操作 + `append_model` + 零分配 `Data`）与 `parser/`（URDF 1.0 + MJCF 全套编译器 + 5 个标准模型夹具 + 严格错误诊断） |
 | **M3：Featherstone 全套动力学与上游对拍（4 commits）** | 12-19 ～ 12-22 | `algo/` 全套（FK、3 种系 Jacobian、$\dot{J}$、RNEA、CRBA、ABA、Coriolis、Minverse、Centroidal、Energy）+ CI 固定 Python Pinocchio 差分对拍（5 个标准模型误差 $<10^{-10}$） |
 | **M4：解析导数（2 commits）** | 12-23 ～ 12-24 | `deriv/` 实现 `compute_rnea_derivatives` 与 `compute_aba_derivatives`，通过有限差分 + 官方 Pinocchio 双重验证 |
 | **M5：3D 摩擦锥接触动力学与模式分类（3 commits）** | 12-25 ～ 12-27 | `contact/` 实现基础窄相检测、Delassus 算子、PGS + ADMM 双求解器、接触模式分类与 Moreau-Jean 步进器，跑通 Push-Cube 与 Peg-in-Hole |
-| **M6：世界模型审计、CLI、Wasm Demo 与发布验收（3 commits）** | 12-28 ～ 12-30 | `audit/`、`cmd/` CLI、`demo/` Wasm 交互工作台、完整 README + `docs/conformance.md` + `THIRD_PARTY_NOTICES.md`，发布 `v0.2.0` 到 Mooncakes 并在干净项目独立复现 |
+| **M6：世界模型审计、CLI、Three.js Wasm 工作台与发布验收（3 commits）** | 12-28 ～ 12-30 | `audit/`、`cmd/` CLI、`demo/` Three.js + Wasm-GC 3D 交互工作台、完整 README + `docs/conformance.md` + `THIRD_PARTY_NOTICES.md`，发布 `v0.2.0` 到 Mooncakes 并在干净项目独立复现 |
 
 > [!TIP]
 > 12 月月底交付规模预计约 **6,500–9,000 行紧凑高质量有效 MoonBit 代码**（不含自动生成数据夹具），已远超月赛验收线且具备直接竞争季度奖的骨架。
