@@ -22,7 +22,10 @@ except ImportError:
 
 
 def max_err(a, b):
-    return float(np.max(np.abs(np.asarray(a, dtype=float) - np.asarray(b, dtype=float))))
+    """Hybrid max abs/rel error: |a - b| / max(1, |b|), matching atol=rtol convention."""
+    aa = np.asarray(a, dtype=float)
+    bb = np.asarray(b, dtype=float)
+    return float(np.max(np.abs(aa - bb) / np.maximum(1.0, np.abs(bb))))
 
 
 def quat_xyzw_to_rot(q):
@@ -61,15 +64,20 @@ def verify_mujoco_case(case):
     qfrc_expected = np.zeros(mj_model.nv)
     transform_M = np.eye(mj_model.nv)  # v_mj = T * v_rbd
 
+    jnt_free = int(mujoco.mjtJoint.mjJNT_FREE)
+    jnt_hinge = int(mujoco.mjtJoint.mjJNT_HINGE)
+    jnt_slide = int(mujoco.mjtJoint.mjJNT_SLIDE)
+    jnt_ball = int(mujoco.mjtJoint.mjJNT_BALL)
+
     iq = 0
     iv = 0
     for jid in range(mj_model.njnt):
-        jtype = mj_model.jnt_type[jid]
-        qadr = mj_model.jnt_qposadr[jid]
-        vadr = mj_model.jnt_dofadr[jid]
-        if jtype == mujoco.mjtJoint.mjJNT_FREE:
+        jtype = int(mj_model.jnt_type[jid])
+        qadr = int(mj_model.jnt_qposadr[jid])
+        vadr = int(mj_model.jnt_dofadr[jid])
+        if jtype == jnt_free:
             # Initial body pose in MJCF (pos, quat wxyz)
-            bid = mj_model.jnt_bodyid[jid]
+            bid = int(mj_model.jnt_bodyid[jid])
             p0 = mj_model.body_pos[bid].copy()
             q0_wxyz = mj_model.body_quat[bid].copy()
             # MoonRBD stores delta relative to initial body placement
@@ -101,14 +109,14 @@ def verify_mujoco_case(case):
             transform_M[vadr:vadr + 3, iv:iv + 3] = R
             iq += 7
             iv += 6
-        elif jtype in (mujoco.mjtJoint.mjJNT_HINGE, mujoco.mjtJoint.mjJNT_SLIDE):
+        elif jtype in (jnt_hinge, jnt_slide):
             qpos[qadr] = q_rbd[iq]
             qvel[vadr] = v_rbd[iv]
             qacc[vadr] = a_rbd[iv]
             qfrc_expected[vadr] = tau_rbd[iv]
             iq += 1
             iv += 1
-        elif jtype == mujoco.mjtJoint.mjJNT_BALL:
+        elif jtype == jnt_ball:
             x, y, z, w = q_rbd[iq:iq + 4]
             qpos[qadr:qadr + 4] = [w, x, y, z]
             qvel[vadr:vadr + 3] = v_rbd[iv:iv + 3]
@@ -116,6 +124,11 @@ def verify_mujoco_case(case):
             qfrc_expected[vadr:vadr + 3] = tau_rbd[iv:iv + 3]
             iq += 4
             iv += 3
+        else:
+            raise ValueError(f"Unsupported MuJoCo joint type {jtype}")
+
+    if iq != len(q_rbd) or iv != len(v_rbd):
+        raise RuntimeError(f"MuJoCo joint mapping mismatch: mapped iq={iq}/{len(q_rbd)}, iv={iv}/{len(v_rbd)}")
 
     mj_data.qpos[:] = qpos
     mj_data.qvel[:] = qvel
