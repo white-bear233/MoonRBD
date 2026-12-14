@@ -99,3 +99,86 @@ test "coupled floating tree with two off-axis hinge branches" {
     2, -1, 3, 0.3, -0.4, 0.7, -1.2, 2.5,
   ])
 }
+
+///|
+test "all 6 joint types satisfy RNEA/CRBA/ABA and TreeCholesky invariants" {
+  let in1 = @math.inertia(
+    2.0,
+    @math.vec(0.1, -0.05, 0.02),
+    @math.diagonal(0.15, 0.2, 0.25),
+  )
+  let in2 = @math.inertia(
+    1.2,
+    @math.vec(-0.08, 0.06, 0.03),
+    @math.diagonal(0.08, 0.1, 0.12),
+  )
+  let m = @model.build([
+    {
+      name: "base",
+      parent: -1,
+      joint: FreeFlyer,
+      placement: @math.identity(),
+      inertia: in1,
+    },
+    {
+      name: "rev",
+      parent: 0,
+      joint: Revolute(@math.vec(0, 1, 1)),
+      placement: {
+        p: @math.vec(0.4, 0.1, 0),
+        r: @math.so3_exp(@math.vec(0.2, -0.1, 0.3)),
+      },
+      inertia: in2,
+    },
+    {
+      name: "pris",
+      parent: 1,
+      joint: Prismatic(@math.vec(1, 0, 0.5)),
+      placement: { p: @math.vec(0.2, -0.1, 0.1), r: @math.Quat::identity(), },
+      inertia: in2,
+    },
+    {
+      name: "tip",
+      parent: 2,
+      joint: Fixed,
+      placement: { p: @math.vec(0.3, 0, 0), r: @math.Quat::identity(), },
+      inertia: @math.massless(),
+    },
+    {
+      name: "planar",
+      parent: 0,
+      joint: Planar,
+      placement: { p: @math.vec(-0.3, 0.2, 0.1), r: @math.Quat::identity(), },
+      inertia: in1,
+    },
+    {
+      name: "ball",
+      parent: 4,
+      joint: Spherical,
+      placement: {
+        p: @math.vec(0.1, 0.2, 0.25),
+        r: @math.so3_exp(@math.vec(-0.2, 0.3, 0.1)),
+      },
+      inertia: in2,
+    },
+  ])
+  let v = [
+    0.4, -0.3, 0.2, 0.5, -0.2, 0.3, -0.7, 0.6, 0.3, -0.4, 0.5, -0.2, 0.4, -0.6,
+  ]
+  let a = [
+    -1.1, 0.8, -0.5, 0.4, -0.9, 0.7, 1.3, -0.8, -0.6, 1.2, -0.4, 0.9, -0.7, 0.5,
+  ]
+  let q = m.integrate(m.neutral(), v)
+  verify(m, q, v, a)
+  // Also verify TreeCholesky matches ABA directly on the CRBA mass matrix.
+  let d = m.data()
+  let tau = @algo.rnea(m, d, q, v, a)
+  let bias = @algo.rnea(m, d, q, v, Array::make(m.nv, 0.0))
+  let mass = @algo.crba(m, d, q)
+  let rhs = Array::makei(m.nv, fn(k) { tau[k] - bias[k] })
+  let parents : Array[Int32] = Array::makei(m.nv, fn(k) { m.dof_parents[k] })
+  let solved = @math.tree_cholesky(mass, parents).solve(rhs)
+  for k in 0..<m.nv {
+    near(solved[k], a[k])
+  }
+}

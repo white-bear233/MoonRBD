@@ -28,6 +28,17 @@ pub fn rnea(
     match j.body.joint {
       Fixed => ()
       Revolute(axis) => tau[j.iv] = axis.dot(f.tau)
+      Prismatic(axis) => tau[j.iv] = axis.dot(f.f)
+      Planar => {
+        tau[j.iv] = f.f.x
+        tau[j.iv + 1] = f.f.y
+        tau[j.iv + 2] = f.tau.z
+      }
+      Spherical => {
+        tau[j.iv] = f.tau.x
+        tau[j.iv + 1] = f.tau.y
+        tau[j.iv + 2] = f.tau.z
+      }
       FreeFlyer => {
         let wrench = flat(f.f, f.tau)
         for k in 0..<6 {

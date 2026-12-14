@@ -103,6 +103,20 @@ fn subspace(j : @model.Joint) -> @math.DenseMat {
       let v = flat(@math.zero(), w)
       @math.matrix(6, 1, fn(i, _) { v[i] })
     }
+    Prismatic(u) => {
+      let v = flat(u, @math.zero())
+      @math.matrix(6, 1, fn(i, _) { v[i] })
+    }
+    Planar =>
+      @math.matrix(6, 3, fn(i, k) {
+        if (i == 0 && k == 0) || (i == 1 && k == 1) || (i == 5 && k == 2) {
+          1.0
+        } else {
+          0.0
+        }
+      })
+    Spherical =>
+      @math.matrix(6, 3, fn(i, k) { if i == k + 3 { 1.0 } else { 0.0 } })
     FreeFlyer => @math.matrix(6, 6, fn(i, k) { if i == k { 1 } else { 0 } })
   }
 }
