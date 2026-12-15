@@ -175,4 +175,4 @@ moon test --target native --deny-warn
 
 </details>
 
-[架构设计](docs/DESIGN.md) · [验收清单](docs/ACCEPTANCE.md) · [项目申报书](docs/PROPOSAL.md) · [第三方声明](THIRD_PARTY_NOTICES.md) · [Apache-2.0](LICENSE)
+[架构设计](docs/DESIGN.md) · [验收清单](docs/ACCEPTANCE.md) · [项目申报书](docs/PROPOSAL.md) · [NOTICE](NOTICE) · [第三方声明](THIRD_PARTY_NOTICES.md) · [Apache-2.0](LICENSE)

@@ -1,7 +1,215 @@
-# 参考资料与许可
+# 第三方软件声明与参考资料（Third-Party Notices & References）
 
-MoonRBD 的算法与 XML 解析器均以 MoonBit 独立实现，运行时使用 MoonBit 标准库。
+## 1. 浏览器编译分发产物包含的第三方组件
 
-- 空间代数与递归算法参考 Roy Featherstone 的《Rigid Body Dynamics Algorithms》。[作者资料](https://royfeatherstone.org/spatial/)
-- 六维分量排列参考 Pinocchio（BSD-2-Clause）。[项目](https://github.com/stack-of-tasks/pinocchio)
-- 文件格式参考 URDF 与 MuJoCo MJCF（MuJoCo 使用 Apache-2.0）。[URDF](https://wiki.ros.org/urdf/XML) · [MJCF](https://mujoco.readthedocs.io/en/stable/XMLreference.html)
+本仓库中的浏览器端计算内核分发文件 [`demo/moonrbd_core.mjs`](demo/moonrbd_core.mjs) 由 [`demo_bridge/`](demo_bridge/) 经 `moon build demo_bridge --target js --release` 编译生成，并静态打包了部分 MoonBit 标准库（[`moonbitlang/core`](https://github.com/moonbitlang/core)，Apache-2.0），其中包括由 Go 1.26.2 衍生移植的 Eisel–Lemire 浮点解析实现及 10 的幂次查找表（`internal/strconv/strconv_eisel_lemire.mbt` 与 `internal/strconv/strconv_eisel_lemire_table.mbt`，源自 Go `internal/strconv/atofeisel.go` 及生成表 `internal/strconv/pow10tab.go`）。
+
+为严格履行 Apache-2.0（第 4(a)/(c)/(d) 条）与 Go BSD-3-Clause 许可条款，以下位置均完整保留了对应的上游 `NOTICE`、版权声明、BSD-3-Clause 条件及免责声明：
+
+- 仓库根目录 [`NOTICE`](NOTICE)
+- 浏览器分发目录 [`demo/THIRD_PARTY_NOTICES.txt`](demo/THIRD_PARTY_NOTICES.txt)
+- [`demo/moonrbd_core.mjs`](demo/moonrbd_core.mjs) 文件顶部内嵌的完整许可声明头（由 [`demo/build_core.sh`](demo/build_core.sh) / [`demo/build_core.ps1`](demo/build_core.ps1) 在每次构建时自动注入）
+
+### 1.1 MoonBit Standard Library (`moonbitlang/core`) — Apache-2.0
+
+- Copyright 2025–2026 International Digital Economy Academy (<https://www.idea.edu.cn/>)
+- License: Apache License, Version 2.0（全文见 [`LICENSE`](LICENSE)）
+
+以下为 `moonbitlang/core` 上游 `NOTICE` 原文（含 Go BSD-3-Clause 声明及其他上游归属）：
+
+```text
+This product includes software developed at
+International Digital Economy Academy (https://www.idea.edu.cn/).
+
+File double/exp.mbt, double/pow_nonjs.mbt is adapted from v8 (https://v8.dev), which is adapted from fdlibm (http://www.netlib.org/fdlibm).
+
+File `math/hypot.mbt` is adapted from fdlibm `e_hypot.c`.
+
+License from fdlibm:
+Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+Developed at SunSoft, a Sun Microsystems, Inc. business.
+Permission to use, copy, modify, and distribute this
+software is freely granted, provided that this notice
+is preserved.
+
+License from v8:
+The original source code covered by the above license above has been
+modified significantly by Google Inc.
+Copyright 2016, the V8 project authors. All rights reserved.
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+      copyright notice, this list of conditions and the following
+      disclaimer in the documentation and/or other materials provided
+      with the distribution.
+    * Neither the name of Google Inc. nor the names of its
+      contributors may be used to endorse or promote products derived
+      from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+File random/random.mbt is adapted from Golang's [`math/rand/v2`](https://pkg.go.dev/math/rand/v2) package.
+
+Files `internal/strconv/strconv_eisel_lemire.mbt` and
+`internal/strconv/strconv_eisel_lemire_table.mbt` are adapted from Go 1.26.2's
+`internal/strconv/atofeisel.go` and generated `internal/strconv/pow10tab.go`.
+
+Files `bigint/arith_wide.mbt` and `bigint/bigint_wide.mbt` are adapted from
+Go's `math/big` package, specifically `src/math/big/arith.go`,
+`src/math/big/nat.go`, `src/math/big/natmul.go`, and `src/math/big/natdiv.go`.
+
+License from Golang:
+Copyright 2009 The Go Authors.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * Neither the name of Google LLC nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+File `float/exp.mbt`, `float/log.mbt`, `double/mod_nonjs.mbt` and `double/scalbn.mbt` is adapted from
+[musl](https://www.musl-libc.org/). Specifically:
+
+- `float/log.mbt` is adapted from `src/math/logf.c`, `src/math/logf_data.h`,
+  and `src/math/logf_data.c`.
+- `float/exp.mbt` is adapted from `src/math/expf.c`, `src/math/exp2f_data.h`,
+  and `src/math/exp2f_data.c`.
+- `double/mod_nonjs.mbt` is adapted from `src/math/fmod.c`.
+- `double/scalbn.mbt` is adapted from `src/math/scalbn.c`.
+- `math/hyperbolic.mbt` is adapted from `src/math/sinh.c`, `src/math/cosh.c`,
+`src/math/tanh.c`, `src/math/asinh.c`, `src/math/acosh.c`, and `src/math/atanh.c`.
+- The scaling in `math/hypot.mbt` is adapted from `src/math/hypot.c`.
+
+`float/log.mbt` and `float/exp.mbt` files are Copyright (c) 2017-2018 Arm Limited and licensed under the MIT
+license.
+
+`math/hypot.mbt` includes code Copyright (c) 2005-2020 Rich Felker, et al.,
+licensed under the MIT license.
+
+Here is a copy of MIT license:
+
+Copyright (c) 2017-2018 Arm Limited.
+Copyright (c) 2005-2020 Rich Felker, et al.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the “Software”), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+`double/mod_nonjs.mbt`, `double/scalbn.mbt`, `math/algebraic.mbt`,
+`math/log.mbt` and `math/pow.mbt` are licensed under the following license:
+
+Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+
+Developed at SunPro, a Sun Microsystems, Inc. business.
+Permission to use, copy, modify, and distribute this
+software is freely granted, provided that this notice
+is preserved.
+
+Copyright (c) 1992-2026 The FreeBSD Project.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR AND CONTRIBUTORS ``AS IS'' AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+SUCH DAMAGE.
+
+The Shift-DFA in `async/websocket/utf8_dfa.mbt` is adapted from Orson Peters's
+“A Better UTF-8 Automaton” (https://orlp.net/blog/utf8-dfa/). The MoonBit
+adaptation integrates the DFA with the WebSocket streaming validator.
+
+Zlib license (https://orlp.net/):
+Copyright (c) 2024 Orson Peters
+
+This software is provided 'as-is', without any express or implied warranty. In
+no event will the authors be held liable for any damages arising from the use of
+this software.
+
+Permission is granted to anyone to use this software for any purpose, including
+commercial applications, and to alter it and redistribute it freely, subject to
+the following restrictions:
+
+ 1. The origin of this software must not be misrepresented; you must not claim
+    that you wrote the original software. If you use this software in a product,
+    an acknowledgment in the product documentation would be appreciated but is
+    not required.
+
+ 2. Altered source versions must be plainly marked as such, and must not be
+    misrepresented as being the original software.
+
+ 3. This notice may not be removed or altered from any source distribution.
+```
+
+### 1.2 Three.js（浏览器端运行时 CDN 加载，未打包入仓库）
+
+- [`demo/index.html`](demo/index.html) 通过 jsDelivr CDN import map 在浏览器运行时加载 Three.js (`three@0.170.0`，MIT License，Copyright © 2010–2024 three.js authors)。
+
+## 2. 学术文献与格式规范参考（算法独立实现）
+
+MoonRBD 的多体动力学、解析导数、接触力学与 XML/URDF/MJCF 解析器均由纯 MoonBit 独立编写，不复制任何上游源码；算法约定与规范参考以下文献和项目：
+
+- 空间代数与递归动力学算法：Roy Featherstone, *Rigid Body Dynamics Algorithms*（[作者资料](https://royfeatherstone.org/spatial/)）
+- 六维空间排列、帧雅可比与解析动力学导数约定：[Pinocchio](https://github.com/stack-of-tasks/pinocchio)（BSD-2-Clause）、J. Carpentier & N. Mansard, *Analytical Derivatives of Rigid Body Dynamics Algorithms* (RSS 2018)、S. Echeandia & P. M. Wensing (2021)
+- 3D 库仑摩擦锥互补与 ADMM 求解：G. De Saxcé & Z.-Q. Feng (1998)、V. Acary & B. Brogliato (2008)、J. Carpentier et al. (RSS 2024)
+- 机器人描述格式规范：[URDF 1.0](https://wiki.ros.org/urdf/XML) · [MuJoCo MJCF](https://mujoco.readthedocs.io/en/stable/XMLreference.html)（MuJoCo 使用 Apache-2.0，仅在开发期与 CI 中作为外部 Python 对拍基准）
