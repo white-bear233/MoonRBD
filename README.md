@@ -7,6 +7,7 @@
 
 <p align="center">
   <a href="https://github.com/white-bear233/MoonRBD/actions/workflows/ci.yml"><img src="https://github.com/white-bear233/MoonRBD/actions/workflows/ci.yml/badge.svg?branch=main" alt="三端构建与数值验证"></a>
+  <a href="https://mooncakes.io/docs/white-bear233/moonrbd"><img src="https://img.shields.io/badge/Mooncakes-v0.2.1-995b20" alt="Mooncakes v0.2.1"></a>
   <a href="moon.mod"><img src="https://img.shields.io/badge/Native-JS_%C2%B7_Wasm--GC-3658a4" alt="Native、JavaScript 与 Wasm-GC"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-087975" alt="Apache-2.0"></a>
 </p>
@@ -27,7 +28,15 @@ Franka Panda 从 `Ready` 伸到 `Reach`，第二关节的重力补偿力矩从 *
 
 ## 快速开始
 
-安装 [MoonBit 工具链](https://www.moonbitlang.com/download/)，运行 `moon version --all` 确认 **moonc ≥ 1.0.0-rc3**。在仓库里运行[重力补偿示例](cmd/gravity/main.mbt)，只需要 MoonBit 标准库。
+安装 [MoonBit 工具链](https://www.moonbitlang.com/download/)，运行 `moon version --all` 确认 **moonc ≥ 1.0.0-rc3**。
+
+**在已有项目中使用**　在模块根目录添加 [Mooncakes 包](https://mooncakes.io/docs/white-bear233/moonrbd)，然后按[代码示例](#用-moonbit-计算关节力矩)导入所需的子包。
+
+```sh
+moon add white-bear233/moonrbd@0.2.1
+```
+
+**直接运行示例**　如果想先看结果，克隆仓库即可运行[重力补偿示例](cmd/gravity/main.mbt)。计算内核只依赖 MoonBit 标准库。
 
 ```sh
 git clone https://github.com/white-bear233/MoonRBD.git
@@ -98,7 +107,7 @@ moon run cmd/moonrbd -- sim --model push_cube --solver admm --steps 80
 
 复现首图的 `Reach` 姿态。前七个配置量是关节角（rad），最后两个是夹爪位移（m）。把速度和加速度设为零，逆动力学 `rnea` 给出重力补偿力矩，再用正向动力学 `aba` 检查手臂能否保持静止。
 
-仓库已提供 [`cmd/gravity/`](cmd/gravity/) 下的两个文件。当前可直接从源码运行。独立项目使用的 `white-bear233/moonrbd` 已通过[打包验证](docs/ACCEPTANCE.md#验证发布包)，待 Mooncakes 公开发布后可按[包使用说明](MOONCAKES.md)安装。
+仓库已提供 [`cmd/gravity/`](cmd/gravity/) 下的两个文件。通过 Mooncakes 安装后，在自己的项目中新建同名目录和以下两个文件，再运行 `moon run cmd/gravity --target wasm-gc`。
 
 <details>
 <summary><code>moon.pkg</code> · 导入模型、解析器和动力学算法</summary>
@@ -159,7 +168,7 @@ moon run cmd/moonrbd -- bench --iters 200
 
 ## 数值验证
 
-[v0.2.0](moon.mod) 的 [CI](.github/workflows/ci.yml) 在 **Native、JavaScript、Wasm-GC** 上分别检查、构建并运行 **45 项 MoonBit 测试**，另在 Wasm-GC 上用 Python 调用 Pinocchio 和 MuJoCo 做独立数值对照。
+[v0.2.1](moon.mod) 的 [CI](.github/workflows/ci.yml) 在 **Native、JavaScript、Wasm-GC** 上分别检查、构建并运行 **45 项 MoonBit 测试**，另在 Wasm-GC 上用 Python 调用 Pinocchio 和 MuJoCo 做独立数值对照。
 
 | 对照库 | 模型 × 检查项 | 最大误差 |
 | --- | ---: | ---: |

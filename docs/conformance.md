@@ -3,7 +3,7 @@
 自动对拍阈值：`< 1.0e-10`（双精度混合绝对/相对最大误差 `|a - b| / max(1, |b|)`）。  
 所有指标均由 GitHub Actions [`oracle` 工作流](https://github.com/white-bear233/MoonRBD/actions/workflows/ci.yml) 在每次提交上自动运行 `python3 oracle/verify_oracle.py --target wasm-gc --require-pinocchio --require-mujoco --tol 1e-10` 复现。
 
-## [实测汇总](https://github.com/white-bear233/MoonRBD/actions/runs/52077027835)（5 套模型合计 84 项，全部通过）
+## [实测汇总](https://github.com/white-bear233/MoonRBD/actions/runs/52078372180)（5 套模型合计 84 项，全部通过）
 
 | 基准模型 | 格式 | 自由度 ($n_q / n_v$) | 对拍上游版本 | 覆盖算子数 | 最大误差项 | 最大误差 | 状态 |
 |---|---|---:|---|---:|---|---:|---|
