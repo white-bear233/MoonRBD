@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import * as MoonRBD from "./moonrbd_core.mjs";
+import { mountImporter } from "./import.js";
 
 const MODE_COLORS = {
   Stick: 0x22c55e,
@@ -84,6 +85,12 @@ function makeGeomMesh(g, opts = {}) {
   let geometry;
   if (g.shape === "plane") {
     geometry = new THREE.PlaneGeometry(2.4, 2.4);
+    geometry.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(
+      new THREE.Vector3(0, 0, 1), new THREE.Vector3(...g.dims).normalize()
+    ));
+  } else if (g.shape === "ellipsoid") {
+    geometry = new THREE.SphereGeometry(1, 32, 24);
+    geometry.scale(...g.dims);
   } else if (g.shape === "box") {
     geometry = new THREE.BoxGeometry(g.dims[0] * 2, g.dims[1] * 2, g.dims[2] * 2);
   } else if (g.shape === "sphere") {
@@ -725,8 +732,16 @@ function buildAuditSidebar() {
 // --- Scene Switching & Playback ---
 function switchScene(id) {
   state.sceneId = id;
+  state.playing = false;
+  state.simData = null;
+  camera.near = 0.01;
+  camera.far = 20;
+  camera.updateProjectionMatrix();
+  document.querySelector(".legend").classList.toggle("hidden", id === "import");
   document.querySelectorAll(".tab-btn").forEach((b) => {
     b.classList.toggle("active", b.dataset.scene === id);
+    b.setAttribute("aria-pressed", b.dataset.scene === id);
+    if (b.dataset.scene === id) b.scrollIntoView({ block: "nearest", inline: "nearest" });
   });
   if (id === "franka") {
     setCamera([1.15, -1.15, 0.9], [0.0, 0.0, 0.42]);
@@ -744,11 +759,20 @@ function switchScene(id) {
     setCamera([0.85, -0.62, 0.36], [0.46, 0.0, 0.05]);
     buildAuditSidebar();
     runAuditSimulation();
+  } else if (id === "import") {
+    playbackBar.classList.add("hidden");
+    clearGroup(dynamicGroup);
+    clearGroup(overlayGroup);
+    mountImporter({ sidebar, hud, camera, setCamera, dynamicGroup, overlayGroup, clearGroup, makeGeomMesh });
   }
+  sidebar.scrollTop = 0;
 }
 
 document.querySelectorAll(".tab-btn").forEach((btn) => {
-  btn.onclick = () => switchScene(btn.dataset.scene);
+  btn.onclick = () => {
+    if (state.sceneId === btn.dataset.scene) return;
+    location.hash = btn.dataset.scene;
+  };
 });
 
 btnPlay.onclick = () => {
@@ -791,5 +815,10 @@ function animate(now) {
   renderer.render(scene, camera);
 }
 
-switchScene("franka");
+function openScene() {
+  const id = location.hash.slice(1);
+  switchScene(["push", "peg", "audit", "import"].includes(id) ? id : "franka");
+}
+window.addEventListener("hashchange", openScene);
+openScene();
 requestAnimationFrame(animate);

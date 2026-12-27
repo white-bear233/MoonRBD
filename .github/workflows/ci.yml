@@ -34,6 +34,7 @@ jobs:
         if: matrix.target == 'js'
         run: |
           node --input-type=module --check < demo/app.js
+          node --input-type=module --check < demo/import.js
           node demo/smoke_test.mjs
           bash demo/build_core.sh
           node demo/smoke_test.mjs

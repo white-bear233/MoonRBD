@@ -1,4 +1,5 @@
 // Run with Node against the exact ES module loaded by the workbench.
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import * as core from "./moonrbd_core.mjs";
 
@@ -31,3 +32,28 @@ const { report } = audit(JSON.stringify({ frames: pair, dt }));
 assert.equal(report.passed, false);
 assert.equal(report.frames[0].physics_passed, false);
 assert.equal(report.mode_checked_frames, 0);
+
+const load = name => readFileSync(new URL("./models/" + name, import.meta.url), "utf8");
+const arm = core.open_model(load("arm.urdf"));
+const neutral = JSON.parse(arm(""));
+assert.equal(neutral.format, "URDF");
+assert.equal(neutral.mass, 2.3);
+assert.equal(neutral.geoms.filter(g => g.role === "visual").length, 6);
+assert.equal(neutral.geoms.filter(g => g.role === "collision").length, 2);
+assert.deepEqual(neutral.joints.map(j => j.lo), [-1, -2]);
+const turned = JSON.parse(arm("[0.5,0]"));
+assert.notDeepEqual(turned.com, neutral.com);
+assert.notDeepEqual(turned.gravity, neutral.gravity);
+assert.notDeepEqual(turned.geoms.at(-1).pos, neutral.geoms.at(-1).pos);
+for (const bad of ["[1]", "bad", "[true,0]"]) assert.equal(JSON.parse(arm(bad)).ok, false);
+const ball = core.open_model(load("drop.xml").replace('name="ball"', "name='quoted\"ball'"));
+const air = JSON.parse(ball(""));
+assert.equal(air.format, "MJCF");
+assert.equal(air.joints[0].name, 'quoted"ball');
+assert.equal(air.nq, 7);
+assert.equal(air.nv, 6);
+assert.equal(air.gravity[2], 4.905);
+assert.equal(air.contacts.length, 0);
+assert.equal(JSON.parse(ball("[0,0,-0.2,0,0,0]")).contacts.length, 1);
+assert.equal(JSON.parse(core.open_model("<bad/>")("")).ok, false);
+assert.deepEqual(JSON.parse(arm("[0,0]")), neutral);

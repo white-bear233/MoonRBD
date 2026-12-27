@@ -23,12 +23,16 @@ fn j_quat(q : @math.Quat) -> String {
 }
 
 ///|
-fn serialize_geoms(m : @model.Model, d : @model.Data) -> String {
+fn serialize_geoms(
+  m : @model.Model,
+  d : @model.Data,
+  all_roles~ : Bool = false,
+) -> String {
   let sb = StringBuilder()
   sb.write_char('[')
   let mut count : Int32 = 0
   for g in m.geoms {
-    if g.role is Visual {
+    if !all_roles && g.role is Visual {
       continue
     }
     if count > 0 {
@@ -50,8 +54,14 @@ fn serialize_geoms(m : @model.Model, d : @model.Data) -> String {
       Mesh(_, s) => ("box", "[\{s.x * 0.05},\{s.y * 0.05},\{s.z * 0.05}]")
     }
     let (cr, cg, cb, ca) = g.rgba
+    let name = Json::string(g.name).stringify()
+    let role = match g.role {
+      Visual => "visual"
+      Collision => "collision"
+      Both => "both"
+    }
     sb.write_string(
-      "{\"name\":\"\{g.name}\",\"shape\":\"\{shape_kind}\",\"dims\":\{dims},\"pos\":\{j_vec3(pose.p)},\"quat\":\{j_quat(pose.r)},\"rgba\":[\{cr},\{cg},\{cb},\{ca}]}",
+      "{\"name\":\{name},\"role\":\"\{role}\",\"parent\":\{g.parent_joint},\"shape\":\"\{shape_kind}\",\"dims\":\{dims},\"pos\":\{j_vec3(pose.p)},\"quat\":\{j_quat(pose.r)},\"rgba\":[\{cr},\{cg},\{cb},\{ca}]}",
     )
   }
   sb.write_char(']')

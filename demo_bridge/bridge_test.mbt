@@ -1,5 +1,5 @@
 ///|
-test "demo_bridge exports valid JSON for all 4 interactive workbench scenes" {
+test "demo_bridge exports valid JSON for the four built-in simulations" {
   let s1 = @demo_bridge.franka_probe(
     "[0.2,-0.4,0.1,-1.6,0.2,1.2,0.4,0.02,0.02]",
   )
@@ -47,4 +47,17 @@ test "peg sidewall contact is active even when the first pair is separate" {
   assert_true(start.get("active_contacts") is Some(Number(1.0, ..)))
   assert_true(jam.get("mode") is Some(String("Stick")))
   assert_true(jam.get("active_contacts") is Some(Number(1.0, ..)))
+}
+
+///|
+test "local importer separates models, rejects bad offsets and recovers" {
+  let arm = @demo_bridge.open_model(@fixtures.planar_2link_urdf)
+  let other = @demo_bridge.open_model(@fixtures.push_cube_mjcf)
+  let a = arm("")
+  assert_true(a.contains("\"format\":\"URDF\""))
+  assert_true(other("").contains("\"format\":\"MJCF\""))
+  assert_true(arm("[0,0.7]") != a)
+  assert_true(arm("[0]").contains("\"ok\":false"))
+  assert_true(@demo_bridge.open_model("<bad/>")("").contains("\"ok\":false"))
+  assert_eq(arm("[0,0]"), a)
 }
