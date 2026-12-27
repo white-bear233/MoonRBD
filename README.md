@@ -41,6 +41,7 @@ moon add white-bear233/moonrbd@0.2.1
 ```sh
 git clone https://github.com/white-bear233/MoonRBD.git
 cd MoonRBD
+moon update
 moon run cmd/gravity --target wasm-gc
 ```
 

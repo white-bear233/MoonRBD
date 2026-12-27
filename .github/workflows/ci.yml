@@ -20,6 +20,7 @@ jobs:
           version=$(moonc -v | sed -E 's/^v([^+ ]+).*/\1/')
           # Debian sorts prereleases before the final version using a tilde.
           dpkg --compare-versions "${version/-/~}" ge '1.0.0~rc3'
+      - run: moon update
       - run: moon fmt --check
       - run: moon check --target ${{ matrix.target }} --deny-warn
       - run: moon build --target ${{ matrix.target }} --deny-warn
@@ -57,6 +58,7 @@ jobs:
         run: |
           curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - run: moon update
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
