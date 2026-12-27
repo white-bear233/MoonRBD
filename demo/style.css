@@ -458,3 +458,8 @@ input[type="range"] {
   .playback-bar input[type="range"] { min-width: 35px; flex: 1; }
   #frame-label { white-space: nowrap; }
 }
+
+@media (max-width: 440px) {
+  .tab-btn span { display: none; }
+  .tab-btn { padding: 9px 3px; }
+}

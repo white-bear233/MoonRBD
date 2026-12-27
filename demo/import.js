@@ -9,7 +9,8 @@ const components = {
 
 function evaluate(probe, offsets) {
   const result = JSON.parse(probe(offsets ? JSON.stringify(offsets) : ""));
-  if (!result.ok) throw new Error(result.error);
+  // MoonBit includes the internal source location before the XML line and path.
+  if (!result.ok) throw new Error(result.error.replace(/^Failure: .*? FAILED: /, ""));
   return result;
 }
 
