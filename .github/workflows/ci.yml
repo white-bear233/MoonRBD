@@ -12,12 +12,29 @@ jobs:
         run: |
           curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
-      - run: moon version --all
+      - name: Require moonc 1.0.0-rc3 or later
+        run: |
+          moon version --all
+          version=$(moonc -v | sed -E 's/^v([^+ ]+).*/\1/')
+          # Debian sorts prereleases before the final version using a tilde.
+          dpkg --compare-versions "${version/-/~}" ge '1.0.0~rc3'
       - run: moon fmt --check
       - run: moon check --target ${{ matrix.target }} --deny-warn
+      - run: moon build --target ${{ matrix.target }} --deny-warn
       - run: moon test --target ${{ matrix.target }} --deny-warn
+      - run: moon run cmd/gravity --target ${{ matrix.target }}
       - run: moon run cmd/mvp_demo --target ${{ matrix.target }}
       - run: moon run cmd/moonrbd --target ${{ matrix.target }}
+      - name: Check the shipped and rebuilt browser modules
+        if: matrix.target == 'js'
+        run: |
+          node --input-type=module --check < demo/app.js
+          node demo/smoke_test.mjs
+          bash demo/build_core.sh
+          node demo/smoke_test.mjs
+      - name: Check the distributable archive
+        if: matrix.target == 'wasm-gc'
+        run: moon package
 
   oracle:
     runs-on: ubuntu-latest
@@ -31,6 +48,8 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install Pinocchio and MuJoCo differential oracles
-        run: pip install --no-cache-dir pin mujoco numpy
+        run: pip install --no-cache-dir pin==4.1.0 mujoco==4.1.0 numpy
+      - name: Check oracle coverage and error reporting
+        run: python3 -B -m unittest oracle.test_verify_oracle
       - name: Run Pinocchio + MuJoCo differential verification
         run: python3 oracle/verify_oracle.py --target wasm-gc --require-pinocchio --require-mujoco --tol 1e-10
