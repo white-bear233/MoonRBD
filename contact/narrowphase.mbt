@@ -185,7 +185,20 @@ fn box_vs_sphere_point(
     }
     let n_world = box_pose.r.rotate(n_local)
     let phi = -(depth + radius)
-    out.push(make_contact(ga, gb, ba, bb, sphere_center, n_world, phi, mu))
+    if phi <= margin {
+      out.push(
+        make_contact(
+          ga,
+          gb,
+          ba,
+          bb,
+          sphere_center.minus(n_world.scale(radius + 0.5 * phi)),
+          n_world,
+          phi,
+          mu,
+        ),
+      )
+    }
   }
 }
 
@@ -233,7 +246,11 @@ fn plane_vs_shape(
       emit_pt(pose_b.act_point(@math.vec(0, 0, hl)), r)
       emit_pt(pose_b.act_point(@math.vec(0, 0, -hl)), r)
     }
-    Cylinder(r, hl) =>
+    Cylinder(r, hl) => {
+      let local_normal = pose_b.r.inverse().rotate(nw)
+      if local_normal.x.abs() > 1.0e-10 && local_normal.y.abs() > 1.0e-10 {
+        emit_pt(shape_support(shape_b, pose_b, nw.neg()), 0.0)
+      }
       for sz in [-hl, hl] {
         for
           dir in [
@@ -245,13 +262,8 @@ fn plane_vs_shape(
           emit_pt(pose_b.act_point(dir), 0.0)
         }
       }
-    Ellipsoid(e) => {
-      let n_loc = pose_b.r.inverse().rotate(nw)
-      let support_r = (e.x * e.x * n_loc.x * n_loc.x +
-      e.y * e.y * n_loc.y * n_loc.y +
-      e.z * e.z * n_loc.z * n_loc.z).sqrt()
-      emit_pt(pose_b.p, support_r)
     }
+    Ellipsoid(_) => emit_pt(shape_support(shape_b, pose_b, nw.neg()), 0.0)
     Plane(_) | Mesh(_, _) => ()
   }
 }
@@ -329,6 +341,7 @@ fn detect_pair(
   mu : Double,
   out : Array[ContactPoint],
 ) -> Unit {
+  let before = out.length()
   match (sa, sb) {
     (Plane(na), _) =>
       plane_vs_shape(ga, gb, ba, bb, pa, na, sb, pb, margin, mu, out)
@@ -378,18 +391,11 @@ fn detect_pair(
         out.push(flip_contact(c))
       }
     }
-    (Box(ha), Cylinder(rb, hlb)) =>
-      // Approximate cylinder lateral wall via radial slices at bottom, mid, top.
-      for s in [-hlb, 0.0, hlb] {
-        let center = pb.act_point(@math.vec(0, 0, s))
-        box_vs_sphere_point(ga, gb, ba, bb, pa, ha, center, rb, margin, mu, out)
-      }
-    (Cylinder(ra, hla), Box(hb)) => {
+    (Cylinder(r, h), Sphere(rad)) =>
+      cylinder_sphere(ga, gb, ba, bb, pa, r, h, pb.p, rad, margin, mu, out)
+    (Sphere(rad), Cylinder(r, h)) => {
       let tmp : Array[ContactPoint] = []
-      for s in [-hla, 0.0, hla] {
-        let center = pa.act_point(@math.vec(0, 0, s))
-        box_vs_sphere_point(gb, ga, bb, ba, pb, hb, center, ra, margin, mu, tmp)
-      }
+      cylinder_sphere(gb, ga, bb, ba, pb, r, h, pa.p, rad, margin, mu, tmp)
       for c in tmp {
         out.push(flip_contact(c))
       }
@@ -498,7 +504,25 @@ fn detect_pair(
           }
         }
       }
-    _ => ()
+    _ => convex_pair(ga, gb, ba, bb, sa, pa, sb, pb, margin, mu, out)
+  }
+  if out.length() == before {
+    // Vertex and capsule samples can miss edge-edge or mid-segment contacts.
+    match (sa, sb) {
+      (Box(_), Box(_)) | (Box(_), Capsule(_, _)) | (Capsule(_, _), Box(_)) =>
+        convex_pair(ga, gb, ba, bb, sa, pa, sb, pb, margin, mu, out)
+      _ => ()
+    }
+  }
+}
+
+///|
+/// XML mesh scales alone do not specify vertex bounds. Match the viewer's
+/// 10 cm proxy cube, scaled per axis. External assets are never opened.
+fn collision_shape(s : @model.GeometryShape) -> @model.GeometryShape {
+  match s {
+    Mesh(_, scale) => Box(scale.scale(0.05))
+    _ => s
   }
 }
 
@@ -526,9 +550,9 @@ pub fn detect_contacts(
         j,
         ga.parent_joint,
         gb.parent_joint,
-        ga.shape,
+        collision_shape(ga.shape),
         poses[i],
-        gb.shape,
+        collision_shape(gb.shape),
         poses[j],
         margin,
         mu,
