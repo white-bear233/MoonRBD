@@ -2,6 +2,7 @@
 """Differential numerical oracle comparing MoonRBD against official Pinocchio & MuJoCo."""
 import argparse
 import json
+import math
 import os
 import subprocess
 import sys
@@ -21,10 +22,54 @@ except ImportError:
     HAS_PINOCCHIO = False
 
 
+# Keep this coverage contract independent of the dump and the computed errors.
+MODELS = {
+    "urdf": {"planar_2link", "ur5", "franka_panda"},
+    "mjcf": {"push_cube", "peg_in_hole"},
+}
+OPERATORS = {
+    "urdf": {
+        "frame_pos", "rnea_tau", "gravity_vec", "nle", "aba_qdd", "mass_matrix",
+        "minv", "coriolis", "com", "jcom", "ag", "hg", "ke", "pe", "j_local",
+        "j_world", "j_lwa", "dj_local", "dj_lwa", "rnea_dtau_dq", "rnea_dtau_dv",
+        "aba_da_dq", "aba_da_dv", "aba_da_dtau",
+    },
+    "mjcf": {"total_mass", "com", "frame_pos", "mass_matrix", "rnea_tau", "ke"},
+}
+
+
+def check_coverage(cases, formats):
+    """Require exactly one dump per model for every active oracle."""
+    expected = {(fmt, name) for fmt in formats for name in MODELS[fmt]}
+    seen = set()
+    for case in cases:
+        fmt, name = case["format"], case["name"]
+        if fmt not in MODELS or name not in MODELS[fmt]:
+            raise ValueError(f"Unexpected oracle model: {fmt}/{name}")
+        if (fmt, name) in seen:
+            raise ValueError(f"Duplicate oracle model: {fmt}/{name}")
+        seen.add((fmt, name))
+    missing = expected - seen
+    if missing:
+        raise ValueError(f"Missing oracle models: {sorted(missing)}")
+
+
+def check_errors(fmt, errs):
+    missing = OPERATORS[fmt] - errs.keys()
+    extra = errs.keys() - OPERATORS[fmt]
+    if missing or extra:
+        raise ValueError(f"Operator mismatch: missing={sorted(missing)}, extra={sorted(extra)}")
+    for key, value in errs.items():
+        if not math.isfinite(value) or value < 0:
+            raise ValueError(f"Invalid error for {key}: {value}")
+
+
 def max_err(a, b):
-    """Hybrid max abs/rel error: |a - b| / max(1, |b|), matching atol=rtol convention."""
+    """Maximum elementwise |a - b| / max(1, |b|), with b the reference."""
     aa = np.asarray(a, dtype=float)
     bb = np.asarray(b, dtype=float)
+    if aa.shape != bb.shape:
+        raise ValueError(f"Shape mismatch: {aa.shape} vs {bb.shape}")
     return float(np.max(np.abs(aa - bb) / np.maximum(1.0, np.abs(bb))))
 
 
@@ -148,6 +193,8 @@ def verify_mujoco_case(case):
 
     # Site world position
     sid = mujoco.mj_name2id(mj_model, mujoco.mjtObj.mjOBJ_SITE, case["frame_name"])
+    if sid < 0:
+        raise KeyError(f"Site {case['frame_name']} not found in MuJoCo model")
     site_pos = mj_data.site_xpos[sid]
 
     # Movable total mass & CoM (bodies with a movable ancestor DOF, matching Pinocchio/MoonRBD)
@@ -169,12 +216,12 @@ def verify_mujoco_case(case):
     ke_mj = float(0.5 * qvel @ M_mj @ qvel)
 
     errs = {
-        "total_mass": abs(case["total_mass"] - total_mass),
+        "total_mass": max_err(case["total_mass"], total_mass),
         "com": max_err(case["com"], com),
         "frame_pos": max_err(case["frame_pos"], site_pos),
         "mass_matrix": max_err(case["mass"], M_expected_rbd),
         "rnea_tau": max_err(qfrc_expected, mj_data.qfrc_inverse),
-        "ke": abs(case["ke"] - ke_mj),
+        "ke": max_err(case["ke"], ke_mj),
     }
     return errs
 
@@ -262,8 +309,8 @@ def verify_pinocchio_case(case):
         "jcom": max_err(case["jcom"], Jcom),
         "ag": max_err(case["ag"], Ag),
         "hg": max_err(case["hg"], hg),
-        "ke": abs(case["ke"] - ke),
-        "pe": abs(case["pe"] - pe),
+        "ke": max_err(case["ke"], ke),
+        "pe": max_err(case["pe"], pe),
         "j_local": max_err(case["j_local"], J_local),
         "j_world": max_err(case["j_world"], J_world),
         "j_lwa": max_err(case["j_lwa"], J_lwa),
@@ -287,12 +334,19 @@ def main():
     ap.add_argument("--write-report", default="")
     args = ap.parse_args()
 
+    if not math.isfinite(args.tol) or args.tol <= 0:
+        ap.error("--tol must be finite and positive")
     if args.require_pinocchio and not HAS_PINOCCHIO:
         print("ERROR: pinocchio is required but not installed", file=sys.stderr)
         sys.exit(1)
     if args.require_mujoco and not HAS_MUJOCO:
         print("ERROR: mujoco is required but not installed", file=sys.stderr)
         sys.exit(1)
+
+    active = {"urdf": HAS_PINOCCHIO, "mjcf": HAS_MUJOCO}
+    formats = {fmt for fmt, installed in active.items() if installed}
+    if not formats:
+        ap.error("Install at least one oracle (pin or mujoco) to run verification")
 
     proc = subprocess.run(
         ["moon", "run", "cmd/oracle_dump", "--target", args.target],
@@ -308,7 +362,11 @@ def main():
             json_line = s
     if not json_line:
         raise RuntimeError(f"Failed to parse oracle_dump JSON:\n{proc.stdout}\n{proc.stderr}")
-    cases = json.loads(json_line)
+    try:
+        cases = json.loads(json_line)
+        check_coverage(cases, formats)
+    except (KeyError, TypeError, ValueError) as exc:
+        ap.error(f"Invalid oracle dump: {exc}")
 
     rows = []
     failed = False
@@ -326,6 +384,7 @@ def main():
             else:
                 print(f"[SKIP] {name:14s} ({fmt}) - oracle package not installed in this environment")
                 continue
+            check_errors(fmt, errs)
         except Exception as exc:
             failed = True
             msg = f"{name} ({fmt}) raised {type(exc).__name__}: {exc}"
@@ -350,14 +409,20 @@ def main():
         elif in_gha:
             print(f"::notice title=Oracle pass ({name} vs {oracle_name})::{len(errs)} ops max_err({worst_k})={worst_v:.3e}")
 
-    report_md = ""
-    if rows:
+    checked = sum(row[2] for row in rows)
+    expected = sum(len(MODELS[fmt]) * len(OPERATORS[fmt]) for fmt in formats)
+    print(f"[{'FAIL' if failed else 'PASS'}] Checked {checked}/{expected} oracle comparisons")
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY", "")
+    if args.write_report or summary_path:
         lines = [
             "# MoonRBD 上游数值差分兼容性报告",
             "",
-            f"自动对拍阈值：`< {args.tol:.1e}`（双精度最大绝对误差）。",
+            f"**{'FAIL' if failed else 'PASS'}**，已检查 {checked}/{expected} 项。",
             "",
-            "| 基准模型 | 对拍上游 | 覆盖算子数 | 最大误差项 | 最大绝对误差 | 状态 |",
+            f"双精度混合绝对/相对误差须 `< {args.tol:g}`。以对照库的结果 `b` 为基准，"
+            "逐元素计算 `|a - b| / max(1, |b|)`，每个算子取最大值。",
+            "",
+            "| 基准模型 | 对拍上游 | 覆盖算子数 | 最大误差项 | 最大混合误差 | 状态 |",
             "|---|---|---:|---|---:|---|",
         ]
         for name, oname, cnt, wk, wv, ok, _ in rows:
@@ -366,7 +431,7 @@ def main():
         for name, oname, _, _, _, _, errs in rows:
             lines.append(f"## `{name}` vs {oname}")
             lines.append("")
-            lines.append("| 算子 | 最大绝对误差 |")
+            lines.append("| 算子 | 最大混合误差 |")
             lines.append("|---|---:|")
             for k, v in errs.items():
                 lines.append(f"| `{k}` | `{v:.3e}` |")
@@ -375,7 +440,6 @@ def main():
         if args.write_report:
             with open(args.write_report, "w", encoding="utf-8") as f:
                 f.write(report_md)
-        summary_path = os.environ.get("GITHUB_STEP_SUMMARY", "")
         if summary_path:
             with open(summary_path, "a", encoding="utf-8") as f:
                 f.write(report_md + "\n")
