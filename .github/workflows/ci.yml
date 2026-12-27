@@ -7,7 +7,7 @@ jobs:
       matrix:
         target: [native, js, wasm-gc]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install MoonBit
         run: |
           curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
@@ -32,19 +32,21 @@ jobs:
           node demo/smoke_test.mjs
           bash demo/build_core.sh
           node demo/smoke_test.mjs
-      - name: Check the distributable archive
+      - name: Run the Mooncakes example from an unpacked dependency
         if: matrix.target == 'wasm-gc'
-        run: moon package
+        run: |
+          moon package
+          python3 .github/check_package.py
 
   oracle:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install MoonBit
         run: |
           curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
       - name: Install Pinocchio and MuJoCo differential oracles
