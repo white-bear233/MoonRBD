@@ -74,9 +74,54 @@ fn parse_int_flag(
 }
 
 ///|
+fn quoted(s : String) -> String {
+  Json::string(s).stringify()
+}
+
+///|
+struct InputModel {
+  model : @model.Model
+  name : String
+  tip : String
+  preset : String
+  format : String
+}
+
+///|
+fn load_input(args : Array[String], fallback : String) -> InputModel raise {
+  let name = flag_value(args, "--model", fallback)
+  let explicit = has_flag(args, "--file")
+  if explicit && has_flag(args, "--model") {
+    fail("choose either --file or --model")
+  }
+  if explicit ||
+    name.has_suffix(".urdf") ||
+    name.has_suffix(".mjcf") ||
+    name.has_suffix(".xml") {
+    let path = if explicit { flag_value(args, "--file", "") } else { name }
+    guard path != "" && !path.has_prefix("--") else {
+      fail("--file requires a path")
+    }
+    let xml = @fs.read_file_to_string(path) catch {
+      @fs.IOError(reason) => fail("cannot read \{path}: \{reason}")
+    }
+    let (model, format) = @parser.parse_model(xml) catch {
+      e => fail("invalid model \{path}: \{e}")
+    }
+    let tip = if model.frames.length() > 0 {
+      model.frames[model.frames.length() - 1].name
+    } else {
+      ""
+    }
+    return { model, name: path, tip, preset: "", format, }
+  }
+  let (model, tip) = load_preset(name)
+  { model, name, tip, preset: name, format: "preset", }
+}
+
+///|
 fn cmd_inspect(args : Array[String]) -> String raise {
-  let name = flag_value(args, "--model", "franka_panda")
-  let (m, tip) = load_preset(name)
+  let { model: m, name, tip, format, .. } = load_input(args, "franka_panda")
   let d = m.data()
   let q0 = m.neutral()
   let (mass, com) = @algo.center_of_mass(m, d, q0)
@@ -93,10 +138,10 @@ fn cmd_inspect(args : Array[String]) -> String raise {
     }
   }
   if has_flag(args, "--json") {
-    "{\"model\":\"\{name}\",\"nq\":\{m.nq},\"nv\":\{m.nv},\"bodies\":\{m.joints.length()},\"frames\":\{m.frames.length()},\"collision_geoms\":\{col_geoms},\"visual_geoms\":\{vis_geoms},\"actuators\":\{m.actuators.length()},\"movable_mass\":\{mass},\"com\":[\{com.x},\{com.y},\{com.z}],\"tip_frame\":\"\{tip}\"}"
+    "{\"model\":\{quoted(name)},\"format\":\{quoted(format)},\"nq\":\{m.nq},\"nv\":\{m.nv},\"bodies\":\{m.joints.length()},\"frames\":\{m.frames.length()},\"collision_geoms\":\{col_geoms},\"visual_geoms\":\{vis_geoms},\"actuators\":\{m.actuators.length()},\"movable_mass\":\{mass},\"com\":[\{com.x},\{com.y},\{com.z}],\"tip_frame\":\{quoted(tip)}}"
   } else {
     let sb = StringBuilder()
-    sb.write_string("MoonRBD Model Inspection: \{name}\n")
+    sb.write_string("MoonRBD Model Inspection: \{name} (\{format})\n")
     sb.write_string(
       "  nq=\{m.nq}  nv=\{m.nv}  bodies=\{m.joints.length()}  frames=\{m.frames.length()}  actuators=\{m.actuators.length()}\n",
     )
@@ -111,8 +156,8 @@ fn cmd_inspect(args : Array[String]) -> String raise {
 
 ///|
 fn cmd_dynamics(args : Array[String]) -> String raise {
-  let name = flag_value(args, "--model", "franka_panda")
-  let (m, tip) = load_preset(name)
+  let { model: m, name, tip, .. } = load_input(args, "franka_panda")
+  guard m.nv > 0 else { fail("dynamics requires a movable joint") }
   let d = m.data()
   let next = det_rng(37)
   let q = m.integrate(m.neutral(), Array::makei(m.nv, fn(_) { next() * 0.45 }))
@@ -159,7 +204,7 @@ fn cmd_dynamics(args : Array[String]) -> String raise {
     None => d.world[m.joints.length() - 1].p
   }
   if has_flag(args, "--json") {
-    "{\"model\":\"\{name}\",\"nq\":\{m.nq},\"nv\":\{m.nv},\"tip_pos\":[\{tip_pos.x},\{tip_pos.y},\{tip_pos.z}],\"com\":[\{cen.com.x},\{cen.com.y},\{cen.com.z}],\"ke\":\{ke},\"pe\":\{pe},\"aba_rnea_err\":\{aba_err},\"mass_minv_err\":\{inv_err},\"coriolis_err\":\{cor_err},\"deriv_ift_err\":\{deriv_err}}"
+    "{\"model\":\{quoted(name)},\"nq\":\{m.nq},\"nv\":\{m.nv},\"tip_pos\":[\{tip_pos.x},\{tip_pos.y},\{tip_pos.z}],\"com\":[\{cen.com.x},\{cen.com.y},\{cen.com.z}],\"ke\":\{ke},\"pe\":\{pe},\"aba_rnea_err\":\{aba_err},\"mass_minv_err\":\{inv_err},\"coriolis_err\":\{cor_err},\"deriv_ift_err\":\{deriv_err}}"
   } else {
     "MoonRBD Dynamics (\{name}, nq=\{m.nq}, nv=\{m.nv}):\n" +
     "  tip(\{tip})=(\{tip_pos.x}, \{tip_pos.y}, \{tip_pos.z})  CoM=(\{cen.com.x}, \{cen.com.y}, \{cen.com.z})\n" +
@@ -170,23 +215,28 @@ fn cmd_dynamics(args : Array[String]) -> String raise {
 
 ///|
 fn cmd_sim(args : Array[String]) -> String raise {
-  let name = flag_value(args, "--model", "push_cube")
+  let { model: m, name, preset, .. } = load_input(args, "push_cube")
+  guard m.nv > 0 else { fail("simulation requires a movable joint") }
   let steps = parse_int_flag(args, "--steps", 80)
   let solver_str = flag_value(args, "--solver", "admm")
+  guard solver_str == "pgs" || solver_str == "admm" else {
+    fail("expected --solver pgs or admm")
+  }
   let solver : @contact.SolverMethod = if solver_str == "pgs" {
     Pgs
   } else {
     Admm
   }
-  let (m, _) = load_preset(name)
   let d = m.data()
   let mut q = m.neutral()
   let mut v = Array::make(m.nv, 0.0)
-  let dt = if name == "peg_in_hole" || name == "peg" { 0.002 } else { 0.004 }
-  if name == "push_cube" || name == "push" {
+  let peg = preset == "peg_in_hole" || preset == "peg"
+  let push = preset == "push_cube" || preset == "push"
+  let dt = if preset == "" { m.timestep } else if peg { 0.002 } else { 0.004 }
+  if push {
     q[0] = 1.4
     q[5] = 0.01
-  } else if name == "peg_in_hole" || name == "peg" {
+  } else if peg {
     q[0] = 0.004
     q[2] = -0.09
   }
@@ -203,14 +253,14 @@ fn cmd_sim(args : Array[String]) -> String raise {
   let events : Array[@contact.ContactModeEvent] = []
   for step in 0..<steps {
     let tau = Array::make(m.nv, 0.0)
-    if name == "push_cube" || name == "push" {
+    if push {
       tau[0] = 6.0 * (1.4 - q[0]) - 0.8 * v[0]
       tau[1] = -3.0 * q[1] - 0.3 * v[1]
       tau[2] = -0.2 * q[2] - 0.02 * v[2]
       if step >= 25 && step < 55 {
         tau[3] = 7.0
       }
-    } else if name == "peg_in_hole" || name == "peg" {
+    } else if peg {
       tau[0] = 20.0
       tau[2] = -4.0
       tau[3] = -20.0 * q[3] - 0.25 * v[3]
@@ -250,7 +300,7 @@ fn cmd_sim(args : Array[String]) -> String raise {
       )
     }
     ev_sb.write_char(']')
-    "{\"model\":\"\{name}\",\"solver\":\"\{solver_str}\",\"steps\":\{steps},\"dt\":\{dt},\"max_penetration\":\{max_pen},\"max_kkt\":\{max_kkt},\"event_count\":\{events.length()},\"events\":\{ev_sb.to_string()}}"
+    "{\"model\":\{quoted(name)},\"solver\":\"\{solver_str}\",\"steps\":\{steps},\"dt\":\{dt},\"max_penetration\":\{max_pen},\"max_kkt\":\{max_kkt},\"event_count\":\{events.length()},\"events\":\{ev_sb.to_string()}}"
   } else {
     let sb = StringBuilder()
     sb.write_string(
@@ -482,6 +532,7 @@ fn cmd_bench(args : Array[String]) -> String raise {
 fn help_text() -> String {
   "MoonRBD CLI v0.2.1 — Pure MoonBit Rigid-Body Dynamics & Contact Mechanics Engine\n" +
   "Usage:\n" +
+  "  moonrbd inspect|dynamics|sim --file PATH [--json] (standalone URDF/MJCF XML)\n" +
   "  moonrbd inspect  [--model planar_2link|ur5|franka_panda|push_cube|peg_in_hole] [--json]\n" +
   "  moonrbd dynamics [--model ...] [--json]\n" +
   "  moonrbd sim      [--model push_cube|peg_in_hole] [--steps 80] [--solver admm|pgs] [--json]\n" +
@@ -515,6 +566,12 @@ pub fn run_cli(raw_args : Array[String]) -> String raise {
       break
     }
   }
+  if has_flag(raw_args, "--file") &&
+    cmd != "inspect" &&
+    cmd != "dynamics" &&
+    cmd != "sim" {
+    fail("--file is supported by inspect, dynamics and sim")
+  }
   match cmd {
     "inspect" => cmd_inspect(rest)
     "dynamics" => cmd_dynamics(rest)
@@ -535,6 +592,18 @@ pub fn run_cli(raw_args : Array[String]) -> String raise {
 }
 
 ///|
-fn main raise {
-  println(run_cli(@env.args()))
+fn main {
+  let args = @env.args()
+  let result = run_cli(args) catch {
+    e => {
+      let message = e.to_string()
+      if has_flag(args, "--json") {
+        println("{\"error\":\{quoted(message)}}")
+      } else {
+        println("MoonRBD: \{message}")
+      }
+      @env.exit(1)
+    }
+  }
+  println(result)
 }

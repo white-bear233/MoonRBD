@@ -1,4 +1,23 @@
 ///|
+test "automatic XML import handles BOM, comments and both document types" {
+  let (arm, kind) = @parser.parse_model(
+    "\u{FEFF}<!-- <mujoco/> -->" + @examples.arm,
+  )
+  assert_true(arm.nv == 2 && kind == "URDF")
+  let (cube, kind2) = @parser.parse_model(
+    "<?xml version=\"1.0\"?>" + @examples.cube,
+  )
+  assert_true(cube.nv == 6 && kind2 == "MJCF")
+  for
+    bad in [
+      "", "<html/>", "<robot>", "<mujoco><include file=\"robot.xml\"/><worldbody/></mujoco>",
+    ] {
+    let result = Some(@parser.parse_model(bad)) catch { _ => None }
+    assert_true(result is None)
+  }
+}
+
+///|
 test "URDF arm and MJCF box compile" {
   let arm = @parser.parse_urdf(@examples.arm)
   assert_true(arm.nq == 2 && arm.nv == 2 && arm.joints[3].body.parent == 2)

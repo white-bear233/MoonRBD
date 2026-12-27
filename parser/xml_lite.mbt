@@ -189,6 +189,9 @@ fn unescape_xml(raw : String, line : Int32) -> String raise {
 ///|
 fn parse_xml(source : String) -> Node raise {
   let r = { chars: source.to_array(), i: 0, line: 1, }
+  if !r.chars.is_empty() && r.chars[0] == '\u{FEFF}' {
+    r.i = 1
+  }
   let stack : Array[Node] = []
   let mut root : Node? = None
   while r.i < r.chars.length() {

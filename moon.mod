@@ -11,3 +11,7 @@ readme = "README.mbt.md"
 keywords = [ "robotics", "dynamics", "simulation", "urdf", "mjcf" ]
 
 description = "Pure MoonBit articulated rigid-body dynamics, analytical derivatives, 3D Coulomb friction-cone contact mechanics, and world-model physics auditor"
+
+import {
+  "moonbitlang/x@0.5.10",
+}

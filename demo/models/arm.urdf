@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<robot name="bench_arm">
+  <material name="blue"><color rgba="0.07 0.45 0.95 1"/></material>
+  <material name="gold"><color rgba="1 0.58 0.09 1"/></material>
+  <link name="base">
+    <visual><origin xyz="0 0 0.08"/><geometry><cylinder radius="0.13" length="0.16"/></geometry></visual>
+  </link>
+  <link name="upper">
+    <inertial>
+      <origin xyz="0.2 0 0"/><mass value="1.5"/>
+      <inertia ixx="0.002" ixy="0" ixz="0" iyy="0.021" iyz="0" izz="0.021"/>
+    </inertial>
+    <visual><origin xyz="0.2 0 0"/><geometry><box size="0.4 0.075 0.08"/></geometry><material name="blue"/></visual>
+    <visual><origin rpy="1.57079633 0 0"/><geometry><cylinder radius="0.068" length="0.105"/></geometry><material name="gold"/></visual>
+    <collision><origin xyz="0.2 0 0"/><geometry><box size="0.4 0.075 0.08"/></geometry></collision>
+  </link>
+  <joint name="shoulder" type="revolute">
+    <parent link="base"/><child link="upper"/><origin xyz="0 0 0.19" rpy="0 -0.85 0"/>
+    <axis xyz="0 1 0"/><limit lower="-1.0" upper="1.05" effort="20" velocity="2"/>
+  </joint>
+  <link name="forearm">
+    <inertial>
+      <origin xyz="0.16 0 0"/><mass value="0.8"/>
+      <inertia ixx="0.001" ixy="0" ixz="0" iyy="0.0075" iyz="0" izz="0.0075"/>
+    </inertial>
+    <visual><origin xyz="0.16 0 0"/><geometry><box size="0.32 0.055 0.06"/></geometry><material name="blue"/></visual>
+    <visual><origin rpy="1.57079633 0 0"/><geometry><cylinder radius="0.056" length="0.09"/></geometry><material name="gold"/></visual>
+    <visual><origin xyz="0.32 0 0"/><geometry><sphere radius="0.045"/></geometry><material name="gold"/></visual>
+    <collision><origin xyz="0.16 0 0"/><geometry><box size="0.32 0.055 0.06"/></geometry></collision>
+  </link>
+  <joint name="elbow" type="revolute">
+    <parent link="upper"/><child link="forearm"/><origin xyz="0.4 0 0" rpy="0 1.05 0"/>
+    <axis xyz="0 1 0"/><limit lower="-2" upper="1.35" effort="12" velocity="3"/>
+  </joint>
+</robot>

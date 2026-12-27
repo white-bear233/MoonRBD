@@ -495,6 +495,11 @@ fn parse_mj_geom_object(
 pub fn parse_mjcf(source : String) -> @model.Model raise {
   let root = parse_xml(source)
   guard root.name == "mujoco" else { root.bad("", "expected mujoco") }
+  compile_mjcf(root)
+}
+
+///|
+fn compile_mjcf(root : Node) -> @model.Model raise {
   for child in root.children {
     match child.name {
       "tendon" | "flexcomp" | "equality" =>

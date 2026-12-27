@@ -203,6 +203,11 @@ pub fn parse_urdf(
 ) -> @model.Model raise {
   let root = parse_xml(source)
   guard root.name == "robot" else { root.bad("", "expected robot") }
+  compile_urdf(root, free_flyer)
+}
+
+///|
+fn compile_urdf(root : Node, free_flyer : Bool) -> @model.Model raise {
   let palette : Map[String, (Double, Double, Double, Double)] = Map([])
   for n in root.children {
     if n.name == "material" && n.attrs.get("name") is Some(mname) {

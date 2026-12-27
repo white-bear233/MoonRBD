@@ -259,6 +259,10 @@ the following restrictions:
 
 - [`demo/index.html`](demo/index.html) 本地运行时通过 jsDelivr 加载 Three.js (`three@0.170.0`，MIT License，Copyright © 2010–2024 three.js authors)。[部署脚本](.github/pages.sh) 将 Three.js、OrbitControls 和上游许可全文一同放入 GitHub Pages 站点的 `vendor/` 目录。
 
+### 1.3 命令行文件读取
+
+命令行入口使用 [moonbitlang/x/fs](https://github.com/moonbitlang/x/tree/main/fs)（Apache-2.0）读取本地 XML 文件。模型解析器、计算内核和浏览器模块均不导入该文件系统包。
+
 ## 2. 学术文献与格式规范参考（算法独立实现）
 
 MoonRBD 的多体动力学、解析导数、接触力学与 XML/URDF/MJCF 解析器均由纯 MoonBit 独立编写，不复制任何上游源码；算法约定与规范参考以下文献和项目：

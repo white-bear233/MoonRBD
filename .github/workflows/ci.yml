@@ -27,6 +27,8 @@ jobs:
       - run: moon run cmd/gravity --target ${{ matrix.target }}
       - run: moon run cmd/mvp_demo --target ${{ matrix.target }}
       - run: moon run cmd/moonrbd --target ${{ matrix.target }}
+      - name: Import standalone URDF and MJCF documents
+        run: python3 .github/check_import.py ${{ matrix.target }}
       - name: Check the shipped and rebuilt browser modules
         if: matrix.target == 'js'
         run: |

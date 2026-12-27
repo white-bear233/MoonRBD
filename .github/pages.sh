@@ -3,6 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 site=_build/pages
 mkdir -p "$site/vendor"
+cp -R demo/models "$site/"
 cp demo/{app.js,style.css,moonrbd_core.mjs,THIRD_PARTY_NOTICES.txt} LICENSE NOTICE "$site/"
 # Serve the ES modules from the same origin even when a visitor cannot reach a CDN.
 npm install --prefix _build/pages-deps --ignore-scripts --no-audit --no-fund --no-save three@0.170.0
