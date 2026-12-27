@@ -424,7 +424,7 @@ function renderPegFrame(idx) {
     <div class="hud-row"><span>Contact Mode</span><span class="badge ${badgeCls}">${f.mode}</span></div>
     <div class="hud-row"><span>Peg Z (height)</span><b>${(f.peg_z * 1000).toFixed(1)} mm</b></div>
     <div class="hud-row"><span>Peg X (offset)</span><b>${(f.peg_x * 1000).toFixed(2)} mm</b></div>
-    <div class="hud-row"><span>Active Contacts</span><b>${f.contacts.length}</b></div>
+    <div class="hud-row"><span>Active Contacts</span><b>${f.active_contacts}</b></div>
     <div class="hud-row"><span>Max Pen</span><b>${(f.penetration * 1000).toFixed(2)} mm</b></div>
   `;
   scrubber.value = idx;
@@ -564,7 +564,8 @@ function renderAuditFrame(idx) {
   if (!sim || !sim.visuals.length) return;
   const vis = sim.visuals[idx];
   const fr = sim.report.frames[idx];
-  const violated = fr.penetration > 0.005 || fr.dynamics_residual > 1.0 || fr.friction_violation > 0.2;
+  const violated = !fr.physics_passed || !fr.mode_matches;
+  const status = !fr.physics_passed ? "VIOLATION" : !fr.mode_matches ? "MODE MISMATCH" : "VALID";
 
   clearGroup(dynamicGroup);
   clearGroup(overlayGroup);
@@ -587,10 +588,11 @@ function renderAuditFrame(idx) {
 
   drawAuditChart(sim.report, idx);
   hud.innerHTML = `
-    <div class="hud-row"><span>Frame Status</span><span class="badge ${violated ? "fail" : "pass"}">${violated ? "VIOLATION" : "VALID"}</span></div>
+    <div class="hud-row"><span>Frame Status</span><span class="badge ${violated ? "fail" : "pass"}">${status}</span></div>
     <div class="hud-row"><span>Penetration</span><b>${(fr.penetration * 1000).toFixed(2)} mm</b></div>
     <div class="hud-row"><span>RNEA Residual</span><b>${fr.dynamics_residual.toFixed(2)} N</b></div>
-    <div class="hud-row"><span>Cone Violation</span><b>${fr.friction_violation.toFixed(2)} N</b></div>
+    <div class="hud-row"><span>Cone Violation</span><b>${Math.max(fr.friction_violation, fr.tensile_violation).toFixed(2)} N</b></div>
+    <div class="hud-row"><span>Kinematic Error</span><b>${fr.kinematic_error.toFixed(4)}</b></div>
     <div class="hud-row"><span>Overall Score</span><b>${sim.report.physics_score.toFixed(1)} / 100</b></div>
   `;
   scrubber.value = idx;
@@ -619,13 +621,16 @@ function runAuditSimulation() {
   const rep = data.report;
   const host = document.getElementById("audit-summary");
   if (host) {
+    const modeAccuracy = rep.mode_checked_frames > 0
+      ? `${(rep.mode_accuracy * 100).toFixed(0)}% (edit ${rep.mode_edit_distance})`
+      : "N/A";
     host.innerHTML = `
       <div class="metric"><div class="k">Physics Score</div><div class="v">${rep.physics_score.toFixed(1)} / 100</div></div>
       <div class="metric"><div class="k">Verdict</div><div class="v"><span class="badge ${rep.passed ? "pass" : "fail"}">${rep.passed ? "PASS" : "FAIL"}</span></div></div>
       <div class="metric"><div class="k">Max Penetration</div><div class="v">${(rep.max_penetration * 1000).toFixed(2)} mm</div></div>
       <div class="metric"><div class="k">Max RNEA Res</div><div class="v">${rep.max_dynamics_residual.toFixed(2)} N</div></div>
-      <div class="metric"><div class="k">Friction Viol</div><div class="v">${rep.max_friction_violation.toFixed(2)} N</div></div>
-      <div class="metric"><div class="k">Mode Accuracy</div><div class="v">${(rep.mode_accuracy * 100).toFixed(0)}% (edit ${rep.mode_edit_distance})</div></div>
+      <div class="metric"><div class="k">Max Cone Violation</div><div class="v">${Math.max(rep.max_friction_violation, rep.max_tensile_violation).toFixed(2)} N</div></div>
+      <div class="metric"><div class="k">Mode Accuracy</div><div class="v">${modeAccuracy}</div></div>
     `;
   }
   renderAuditFrame(0);
@@ -635,7 +640,7 @@ function buildAuditSidebar() {
   sidebar.innerHTML = `
     <div class="card">
       <h3>Scene 4 · World-Model Physics Auditor</h3>
-      <p class="desc">Audits predicted rollouts against exact Newton-Euler dynamics, non-penetration geometry, and 3D Coulomb friction cones — or upload your own JSON trajectory.</p>
+      <p class="desc">Check dynamics, penetration and friction. Upload at least two push_cube frames with q, v and tau. Times are in seconds, spaced by dt (default 0.005). Mode accuracy requires reference labels from a built-in rollout.</p>
       <div class="control-row">
         <label><span>Hallucinated Penetration (mm)</span><span class="val" id="av-pen">${(state.auditParams.pen * 1000).toFixed(0)}</span></label>
         <input type="range" id="as-pen" min="0" max="30" step="2" value="${state.auditParams.pen * 1000}" />
@@ -695,7 +700,12 @@ function buildAuditSidebar() {
   document.getElementById("a-upload").onchange = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    e.target.value = "";
     file.text().then((txt) => {
+      if (!txt.trim()) {
+        alert("Audit error: The uploaded trajectory is empty.");
+        return;
+      }
       state.auditParams.customJson = txt;
       runAuditSimulation();
     });

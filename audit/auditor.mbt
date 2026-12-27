@@ -44,6 +44,7 @@ pub struct FrameAudit {
   friction_violation : Double
   tensile_violation : Double
   phantom_force : Double
+  physics_passed : Bool
   mode_matches : Bool
   phys_modes : Array[@contact.PairMode]
   events : Array[@contact.ContactModeEvent]
@@ -156,7 +157,8 @@ fn mode_event_tokens(
 ///|
 /// Audit a trajectory of world-model or policy rollout frames against rigid-body
 /// Newton-Euler dynamics, non-penetration geometry, 3D Coulomb friction cones,
-/// and contact-mode transition consistency.
+/// and contact-mode transition consistency. At least two finite states are
+/// required. Timestamps may start at any time but must be spaced by dt.
 pub fn audit_rollout(
   m : @model.Model,
   frames : Array[RolloutFrame],
@@ -165,25 +167,27 @@ pub fn audit_rollout(
 ) -> AuditReport raise {
   guard dt > 0 && dt.is_finite() else { fail("invalid audit timestep") }
   let n = frames.length()
-  if n == 0 {
-    return {
-      frame_count: 0,
-      dt,
-      frames: [],
-      max_penetration: 0.0,
-      cumulative_penetration: 0.0,
-      max_kinematic_error: 0.0,
-      max_dynamics_residual: 0.0,
-      mean_dynamics_residual: 0.0,
-      max_friction_violation: 0.0,
-      max_tensile_violation: 0.0,
-      max_phantom_force: 0.0,
-      mode_checked_frames: 0,
-      mode_accuracy: 1.0,
-      mode_edit_distance: 0,
-      event_count: 0,
-      physics_score: 100.0,
-      passed: true,
+  guard n >= 2 else { fail("audit requires at least two frames") }
+  // Check the whole input first: the residual at step i reads state i + 1.
+  for i in 0..<n {
+    let f = frames[i]
+    guard f.q.length() == m.nq && f.v.length() == m.nv && f.tau.length() == m.nv else {
+      fail("frame \{i}: state dimensions mismatch model")
+    }
+    guard f.time.is_finite() &&
+      f.q.all(Double::is_finite) &&
+      f.v.all(Double::is_finite) &&
+      f.tau.all(Double::is_finite) else {
+      fail("frame \{i}: time and state values must be finite")
+    }
+    if i > 0 {
+      let prev = frames[i - 1].time
+      let elapsed = f.time - prev
+      // Allow floating-point rounding when subtracting absolute timestamps.
+      let tol = (dt * 1.0e-6).max(f.time.abs().max(prev.abs()) * 4.0e-16)
+      guard elapsed > 0.0 && (elapsed - dt).abs() <= tol else {
+        fail("frame \{i}: timestamps must increase by dt")
+      }
     }
   }
   let d = m.data()
@@ -198,7 +202,6 @@ pub fn audit_rollout(
   let mut max_kin = 0.0
   let mut max_dyn = 0.0
   let mut sum_dyn = 0.0
-  let mut dyn_steps : Int32 = 0
   let mut max_fric = 0.0
   let mut max_tens = 0.0
   let mut max_phantom = 0.0
@@ -207,9 +210,6 @@ pub fn audit_rollout(
 
   for i in 0..<n {
     let f = frames[i]
-    guard f.q.length() == m.nq && f.v.length() == m.nv && f.tau.length() == m.nv else {
-      fail("frame state dimensions mismatch model")
-    }
     @algo.forward_kinematics(m, d, f.q, v=f.v)
     let contacts = @contact.detect_contacts(
       m,
@@ -270,7 +270,6 @@ pub fn audit_rollout(
       let dv_err = Array::makei(m.nv, fn(k) { fnx.v[k] - v_phys[k] })
       let impulse_err = mass.apply(dv_err)
       dyn_res = vec_l2(impulse_err) / dt
-      dyn_steps += 1
       sum_dyn += dyn_res
 
       // 3. Inverse contact impulse cone feasibility check:
@@ -331,6 +330,20 @@ pub fn audit_rollout(
     max_phantom = max_phantom.max(phantom)
     prev_phys_modes = phys_modes
 
+    guard pen.is_finite() &&
+      kin_err.is_finite() &&
+      dyn_res.is_finite() &&
+      fric_viol.is_finite() &&
+      tens_viol.is_finite() &&
+      cum_pen.is_finite() &&
+      sum_dyn.is_finite() else {
+      fail("frame \{i}: non-finite physics residual")
+    }
+    let physics_passed = pen <= config.penetration_tol &&
+      kin_err <= config.kinematic_tol &&
+      dyn_res <= config.dynamics_residual_tol &&
+      fric_viol <= config.cone_violation_tol &&
+      tens_viol <= config.cone_violation_tol
     audits.push({
       step: i,
       time: f.time,
@@ -341,17 +354,14 @@ pub fn audit_rollout(
       friction_violation: fric_viol,
       tensile_violation: tens_viol,
       phantom_force: phantom,
+      physics_passed,
       mode_matches,
       phys_modes,
       events,
     })
   }
 
-  let mean_dyn = if dyn_steps > 0 {
-    sum_dyn / dyn_steps.to_double()
-  } else {
-    0.0
-  }
+  let mean_dyn = sum_dyn / (n - 1).to_double()
   let mode_accuracy = if mode_checked > 0 {
     mode_matched.to_double() / mode_checked.to_double()
   } else {
@@ -379,11 +389,7 @@ pub fn audit_rollout(
   let raw_score = 100.0 - p_pen - p_dyn - p_cone - p_kin - p_mode
   let physics_score = if raw_score < 0.0 { 0.0 } else { raw_score }
 
-  let passed = max_pen <= config.penetration_tol &&
-    max_dyn <= config.dynamics_residual_tol &&
-    max_fric <= config.cone_violation_tol &&
-    max_tens <= config.cone_violation_tol &&
-    max_kin <= config.kinematic_tol &&
+  let passed = audits.all(fn(fr) { fr.physics_passed }) &&
     (mode_checked == 0 || mode_accuracy >= 0.9)
 
   {
@@ -444,6 +450,7 @@ pub fn AuditReport::to_json(self : AuditReport) -> String {
   sb.write_string(
     "\"max_phantom_force\":" + self.max_phantom_force.to_string() + ",",
   )
+  sb.write_string("\"mode_checked_frames\":\{self.mode_checked_frames},")
   sb.write_string("\"mode_accuracy\":" + self.mode_accuracy.to_string() + ",")
   sb.write_string(
     "\"mode_edit_distance\":" + self.mode_edit_distance.to_string() + ",",
@@ -476,7 +483,9 @@ pub fn AuditReport::to_json(self : AuditReport) -> String {
     sb.write_string(
       "\"tensile_violation\":" + fr.tensile_violation.to_string() + ",",
     )
-    sb.write_string("\"phantom_force\":" + fr.phantom_force.to_string())
+    sb.write_string("\"phantom_force\":" + fr.phantom_force.to_string() + ",")
+    sb.write_string("\"physics_passed\":\{fr.physics_passed},")
+    sb.write_string("\"mode_matches\":\{fr.mode_matches}")
     sb.write_string("}")
   }
   sb.write_string("]}")

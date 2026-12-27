@@ -112,6 +112,69 @@ test "physics auditor passes clean Moreau-Jean rollout and catches corrupted wor
 }
 
 ///|
+test "auditor rejects incomplete states, non-finite values and inconsistent timestamps" {
+  let m = @parser.parse_mjcf(@fixtures.push_cube_mjcf)
+  let first : @audit.RolloutFrame = {
+    time: 1.0,
+    q: m.neutral(),
+    v: Array::make(m.nv, 0.0),
+    tau: Array::make(m.nv, 0.0),
+    expected_modes: [],
+  }
+  let second = { ..first, time: 1.005, }
+  fn rejected(frames : Array[@audit.RolloutFrame]) -> Bool {
+    try {
+      ignore(@audit.audit_rollout(m, frames, 0.005))
+      false
+    } catch {
+      _ => true
+    }
+  }
+  assert_true(rejected([]))
+  assert_true(rejected([first]))
+  assert_true(rejected([first, first]))
+  assert_true(rejected([first, { ..second, time: 0.995, }]))
+  assert_true(rejected([first, { ..second, time: 1.010, }]))
+  assert_true(rejected([first, { ..second, time: 0.0 / 0.0, }]))
+  assert_true(rejected([first, { ..second, q: [], }]))
+  assert_true(rejected([first, { ..second, v: [], }]))
+  assert_true(rejected([first, { ..second, tau: [], }]))
+  let bad_tau = Array::make(m.nv, 1.0 / 0.0)
+  assert_true(rejected([first, { ..second, tau: bad_tau, }]))
+}
+
+///|
+test "frame verdicts use the same configured thresholds as the rollout" {
+  let m = @parser.parse_mjcf(@fixtures.push_cube_mjcf)
+  let dt = 0.005
+  let q = m.neutral()
+  q[0] = 1.4
+  let zero = Array::make(m.nv, 0.0)
+  let step = @contact.step_moreau_jean(m, m.data(), q, zero, zero, dt)
+  // A 7 mm/s velocity error for the 0.5 kg cube gives a 0.7 N residual.
+  let v = step.v_next.copy()
+  v[3] += 0.007
+  let frames : Array[@audit.RolloutFrame] = [
+    { time: 1.0, q, v: zero, tau: zero, expected_modes: [], },
+    { time: 1.0 + dt, q: step.q_next, v, tau: zero, expected_modes: [], },
+  ]
+  let report = @audit.audit_rollout(m, frames, dt)
+  assert_true((report.max_dynamics_residual - 0.7).abs() < 1.0e-8)
+  assert_true(!report.passed && !report.frames[0].physics_passed)
+  assert_true(report.frames[1].physics_passed)
+  let json = report.to_json()
+  assert_true(json.contains("\"mode_checked_frames\":0"))
+  assert_true(json.contains("\"physics_passed\":false"))
+  let relaxed = @audit.audit_rollout(
+    m,
+    frames,
+    dt,
+    config=@audit.AuditConfig::default(dynamics_residual_tol=1.0),
+  )
+  assert_true(relaxed.passed && relaxed.frames[0].physics_passed)
+}
+
+///|
 test "Levenshtein edit distance measures contact-mode sequence divergence accurately" {
   assert_true(
     @audit.levenshtein_distance(

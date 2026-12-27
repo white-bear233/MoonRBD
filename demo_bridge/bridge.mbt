@@ -59,6 +59,31 @@ fn serialize_geoms(m : @model.Model, d : @model.Data) -> String {
 }
 
 ///|
+/// Summarize the whole scene, including contacts outside the first geom pair.
+/// A slipping contact takes precedence over a sticking one, as in pair modes.
+fn contact_summary(modes : Array[@contact.ContactMode]) -> (String, Int32) {
+  let mut active = 0
+  let mut slipping = false
+  for mode in modes {
+    if mode is Separate {
+      continue
+    }
+    active += 1
+    if mode is Slip {
+      slipping = true
+    }
+  }
+  let label = if slipping {
+    "Slip"
+  } else if active > 0 {
+    "Stick"
+  } else {
+    "Separate"
+  }
+  (label, active)
+}
+
+///|
 fn serialize_contacts(
   contacts : Array[@contact.ContactPoint],
   sol : @contact.MultiContactSolution,
@@ -257,13 +282,9 @@ pub fn push_cube_simulate(
       @algo.forward_kinematics(m, d, q)
       let g_json = serialize_geoms(m, d)
       let c_json = serialize_contacts(res.contacts, res.solution, dt)
-      let mode_lbl = if res.pair_modes.length() > 0 {
-        res.pair_modes[0].mode.label()
-      } else {
-        "Separate"
-      }
+      let (mode_lbl, active) = contact_summary(res.solution.modes)
       frames_sb.write_string(
-        "{\"step\":\{step},\"time\":\{step.to_double() * dt},\"phase\":\"\{phase}\",\"mode\":\"\{mode_lbl}\",\"cube_x\":\{0.42 + q[3]},\"cube_z\":\{0.05 + q[5]},\"kkt\":\{res.solution.kkt_residual},\"penetration\":\{res.max_penetration},\"geoms\":\{g_json},\"contacts\":\{c_json}}",
+        "{\"step\":\{step},\"time\":\{step.to_double() * dt},\"phase\":\"\{phase}\",\"mode\":\"\{mode_lbl}\",\"active_contacts\":\{active},\"cube_x\":\{0.42 + q[3]},\"cube_z\":\{0.05 + q[5]},\"kkt\":\{res.solution.kkt_residual},\"penetration\":\{res.max_penetration},\"geoms\":\{g_json},\"contacts\":\{c_json}}",
       )
       for ev in res.events {
         if ev_count > 0 {
@@ -355,13 +376,9 @@ pub fn peg_in_hole_simulate(
       @algo.forward_kinematics(m, d, q)
       let g_json = serialize_geoms(m, d)
       let c_json = serialize_contacts(res.contacts, res.solution, dt)
-      let mode_lbl = if res.pair_modes.length() > 0 {
-        res.pair_modes[0].mode.label()
-      } else {
-        "Separate"
-      }
+      let (mode_lbl, active) = contact_summary(res.solution.modes)
       frames_sb.write_string(
-        "{\"step\":\{step},\"time\":\{step.to_double() * dt},\"mode\":\"\{mode_lbl}\",\"peg_z\":\{0.22 + q[2]},\"peg_x\":\{q[0]},\"penetration\":\{res.max_penetration},\"kkt\":\{res.solution.kkt_residual},\"geoms\":\{g_json},\"contacts\":\{c_json}}",
+        "{\"step\":\{step},\"time\":\{step.to_double() * dt},\"mode\":\"\{mode_lbl}\",\"active_contacts\":\{active},\"peg_z\":\{0.22 + q[2]},\"peg_x\":\{q[0]},\"penetration\":\{res.max_penetration},\"kkt\":\{res.solution.kkt_residual},\"geoms\":\{g_json},\"contacts\":\{c_json}}",
       )
       for ev in res.events {
         if ev_count > 0 {
@@ -392,9 +409,15 @@ fn parse_custom_frames(
 ) -> (Double, Array[@audit.RolloutFrame]) raise {
   let root = @json.parse(raw_json)
   guard root is Object(obj) else { fail("expected JSON object") }
+  if obj.get("model") is Some(model) {
+    guard model is String("push_cube") else {
+      fail("this scene requires the push_cube model")
+    }
+  }
   let dt = match obj.get("dt") {
     Some(Number(x, ..)) => x
-    _ => 0.005
+    None => 0.005
+    _ => fail("expected numeric 'dt' in seconds")
   }
   guard obj.get("frames") is Some(Array(arr)) else {
     fail("expected 'frames' array")
@@ -417,7 +440,9 @@ fn parse_custom_frames(
     }
     let t = match fobj.get("time") {
       Some(Number(x, ..)) => x
-      _ => i.to_double() * dt
+      None if i == 0 => 0.0
+      None => out[0].time + i.to_double() * dt
+      _ => fail("frame \{i}: expected numeric 'time' in seconds")
     }
     out.push({
       time: t,
@@ -611,6 +636,6 @@ pub fn world_model_audit(
     vis_sb.write_char(']')
     "{\"ok\":true,\"report\":\{report.to_json()},\"visuals\":\{vis_sb.to_string()}}"
   } catch {
-    e => "{\"ok\":false,\"error\":\"\{e}\"}"
+    e => "{\"ok\":false,\"error\":\{Json::string(e.to_string()).stringify()}}"
   }
 }
