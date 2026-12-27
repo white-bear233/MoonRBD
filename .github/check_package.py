@@ -19,8 +19,12 @@ def main():
         example = client / "cmd/gravity"
         example.mkdir(parents=True)
         with ZipFile(archive) as package:
-            for required in ["LICENSE", "NOTICE", "moon.mod", "moon.pkg", "README.mbt.md"]:
+            for required in ["moon.mod", "moon.pkg", "README.mbt.md"]:
                 package.getinfo(required)
+            for name in ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md"):
+                archived = package.read(name).decode("utf-8").replace("\r\n", "\n")
+                if archived != Path(name).read_text(encoding="utf-8"):
+                    raise ValueError(f"Stale license or attribution in archive: {name}")
             package.extractall(lib)
 
         # Mooncakes renders readme_content. A file in the zip alone is insufficient.

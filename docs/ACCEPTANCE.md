@@ -16,6 +16,14 @@
 | 8 | 发布到 Mooncakes | 已发布 [white-bear233/moonrbd@0.3.0](https://mooncakes.io/docs/white-bear233/moonrbd@0.3.0)。[包清单](https://mooncakes.io/api/v0/manifest/white-bear233/moonrbd) 列出版本、许可证和校验和。 |
 | 9 | OSI 许可证与第三方声明 | 采用 [Apache-2.0](../LICENSE)（[OSI 条目](https://opensource.org/license/apache-2.0)）。[NOTICE](../NOTICE)、[第三方声明](../THIRD_PARTY_NOTICES.md) 和[浏览器分发声明](../demo/THIRD_PARTY_NOTICES.txt) 记录上游归属。 |
 
+## 浏览器分发许可核对
+
+打开[工作台](https://white-bear233.github.io/MoonRBD/)，点击右上角 **Licenses**。分发目录中的相对路径都从当前目录解析，本地 `demo/` 和 Pages 的 `/MoonRBD/` 采用相同布局。
+
+- [浏览器声明](https://white-bear233.github.io/MoonRBD/THIRD_PARTY_NOTICES.txt) 包含 Go 1.26.2 两份来源文件的署名、MoonBit 标准库 NOTICE 原文、Go BSD 三项条件及免责声明、Three.js MIT 许可。浏览器 JS 文件头完整嵌入这份声明和 [Apache-2.0 全文](https://white-bear233.github.io/MoonRBD/LICENSE)。
+- [检查脚本](../.github/check_notices.py) 使用当前工具链的 `lib/core/NOTICE` 比对声明。CI 依次检查仓库成品、重新构建的 JS 和拟上传的 Pages 目录。可在仓库根目录运行 `python3 .github/check_notices.py demo` 复核。
+- Mooncakes 源码包不含浏览器分发目录。[打包检查](../.github/check_package.py) 单独核对源码包中的 `LICENSE`、`NOTICE` 和 `THIRD_PARTY_NOTICES.md`。
+
 ## 从仓库复现
 
 安装 [MoonBit 工具链](https://www.moonbitlang.com/download/) 后，在仓库根目录运行。以下命令指定 Wasm-GC，不需要 Python 或 C 编译器。

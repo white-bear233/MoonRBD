@@ -35,12 +35,16 @@ jobs:
         run: |
           node --input-type=module --check < demo/app.js
           node --input-type=module --check < demo/import.js
+          python3 .github/check_notices.py demo
           node demo/smoke_test.mjs
           bash demo/build_core.sh
+          python3 .github/check_notices.py demo
           node demo/smoke_test.mjs
-      - name: Stage the static workbench
-        if: matrix.target == 'js' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        run: bash .github/pages.sh
+      - name: Verify the Pages distribution before upload
+        if: matrix.target == 'js'
+        run: |
+          bash .github/pages.sh
+          python3 .github/check_notices.py _build/pages
       - uses: actions/upload-pages-artifact@v4
         if: matrix.target == 'js' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:

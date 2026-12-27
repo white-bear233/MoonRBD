@@ -217,7 +217,9 @@ moon test --target native --deny-warn
 node demo/smoke_test.mjs
 ```
 
-修改 [demo_bridge](demo_bridge/) 或其依赖后，在仓库根目录运行 `bash demo/build_core.sh`（Linux / macOS）或 `.\demo\build_core.ps1`（PowerShell），刷新页面即可加载新的 JS 模块。
+修改 [demo_bridge](demo_bridge/)、根目录许可文件或第三方声明后，在仓库根目录运行 `bash demo/build_core.sh`（Linux / macOS）或 `.\demo\build_core.ps1`（PowerShell）。两套脚本都使用 Node.js 组装 JS 和随附的许可文件。运行 `python3 .github/check_notices.py demo` 可以核对内嵌文本、上游 NOTICE 和页面链接。
+
+在工作台右上角打开 **Licenses**，可以查看 [Apache-2.0](https://white-bear233.github.io/MoonRBD/LICENSE)、[NOTICE](https://white-bear233.github.io/MoonRBD/NOTICE)、[第三方声明](https://white-bear233.github.io/MoonRBD/THIRD_PARTY_NOTICES.txt)、[来源说明](https://white-bear233.github.io/MoonRBD/THIRD_PARTY_NOTICES.md) 和 [Three.js MIT 许可](https://white-bear233.github.io/MoonRBD/vendor/THREE-LICENSE.txt)。
 
 </details>
 
