@@ -1,0 +1,6 @@
+# The workbench, videos and external verification tools live on GitHub.
+/demo/
+/docs/
+/oracle/
+/README.md
+__pycache__/

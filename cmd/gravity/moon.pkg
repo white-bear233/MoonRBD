@@ -1,0 +1,7 @@
+import {
+  "white-bear233/moonrbd/algo",
+  "white-bear233/moonrbd/fixtures",
+  "white-bear233/moonrbd/parser",
+}
+
+pkgtype(kind: "executable")
