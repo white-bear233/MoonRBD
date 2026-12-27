@@ -480,7 +480,7 @@ fn cmd_bench(args : Array[String]) -> String raise {
 
 ///|
 fn help_text() -> String {
-  "MoonRBD CLI v0.2.0 — Pure MoonBit Rigid-Body Dynamics & Contact Mechanics Engine\n" +
+  "MoonRBD CLI v0.2.1 — Pure MoonBit Rigid-Body Dynamics & Contact Mechanics Engine\n" +
   "Usage:\n" +
   "  moonrbd inspect  [--model planar_2link|ur5|franka_panda|push_cube|peg_in_hole] [--json]\n" +
   "  moonrbd dynamics [--model ...] [--json]\n" +

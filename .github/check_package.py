@@ -1,4 +1,5 @@
-"""Check the published guide against the local archive without registry access."""
+"""Render the Mooncakes guide and run its example from the local archive."""
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -18,14 +19,17 @@ def main():
         example = client / "cmd/gravity"
         example.mkdir(parents=True)
         with ZipFile(archive) as package:
-            for required in ["LICENSE", "NOTICE", "moon.mod", "MOONCAKES.md"]:
+            for required in ["LICENSE", "NOTICE", "moon.mod", "moon.pkg", "README.mbt.md"]:
                 package.getinfo(required)
             package.extractall(lib)
 
-        guide = (lib / "MOONCAKES.md").read_text(encoding="utf-8")
+        # Mooncakes renders readme_content. A file in the zip alone is insufficient.
+        subprocess.run(["moon", "doc"], cwd=lib, check=True)
+        resource = lib / "_build/doc/white-bear233/moonrbd/resource.json"
+        guide = json.loads(resource.read_text(encoding="utf-8"))["readme_content"]
         if f"moon add {module}" not in guide:
-            raise ValueError("Update the install command in MOONCAKES.md")
-        imports, source = re.findall(r"```moonbit\n(.*?)```", guide, re.S)
+            raise ValueError("Missing module guide or stale install command in the generated docs")
+        imports, source = re.findall(r"```moonbit(?: nocheck)?\n(.*?)```", guide, re.S)
         (example / "moon.pkg").write_text(imports, encoding="utf-8")
         (example / "main.mbt").write_text(source, encoding="utf-8")
         (client / "moon.mod").write_text(

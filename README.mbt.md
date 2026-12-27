@@ -9,12 +9,12 @@ MoonRBD 是纯 MoonBit 机器人多体动力学库，支持 Native、JavaScript 
 安装 [MoonBit](https://www.moonbitlang.com/download/) 后，在已有模块的根目录执行以下命令。推荐使用 `moonc 1.0.0-rc3` 或更新版本。
 
 ```sh
-moon add white-bear233/moonrbd@0.2.0
+moon add white-bear233/moonrbd@0.2.1
 ```
 
 新建 `cmd/gravity/moon.pkg`，导入三个子包。
 
-```moonbit
+```moonbit nocheck
 import {
   "white-bear233/moonrbd/algo",
   "white-bear233/moonrbd/fixtures",
@@ -26,7 +26,8 @@ pkgtype(kind: "executable")
 
 新建 `cmd/gravity/main.mbt`。下面用简化的 Franka Panda 模型计算静止时所需的力矩，再把它代入正向动力学，检查手臂能否保持静止。
 
-```moonbit
+```moonbit nocheck
+///|
 fn main raise {
   let robot = @parser.parse_urdf(@fixtures.franka_panda_urdf)
   let data = robot.data()

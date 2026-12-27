@@ -1,12 +1,12 @@
 name = "white-bear233/moonrbd"
 
-version = "0.2.0"
+version = "0.2.1"
 
 license = "Apache-2.0"
 
 repository = "https://github.com/white-bear233/MoonRBD"
 
-readme = "MOONCAKES.md"
+readme = "README.mbt.md"
 
 keywords = [ "robotics", "dynamics", "simulation", "urdf", "mjcf" ]
 
