@@ -325,6 +325,24 @@ def verify_pinocchio_case(case):
     return errs
 
 
+def read_samples(stdout, formats, count):
+    """One complete set per line. Replaying the same state must fail CI."""
+    batches = [json.loads(s) for line in stdout.splitlines()
+               if (s := line.strip()).startswith("[") and s.endswith("]")]
+    if len(batches) != count:
+        raise ValueError(f"Expected {count} samples, got {len(batches)}")
+    seen = set()
+    for batch in batches:
+        check_coverage(batch, formats)
+        if count > 1:
+            for case in batch:
+                state = (case["name"], *(tuple(case[key]) for key in ("q", "v", "a")))
+                if state in seen:
+                    raise ValueError(f"Repeated state for {case['name']}")
+                seen.add(state)
+    return batches
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--target", default="wasm-gc")
@@ -332,6 +350,7 @@ def main():
     ap.add_argument("--require-pinocchio", action="store_true")
     ap.add_argument("--require-mujoco", action="store_true")
     ap.add_argument("--write-report", default="")
+    ap.add_argument("--sweep", action="store_true", help="Compare 16 seeded states per model")
     args = ap.parse_args()
 
     if not math.isfinite(args.tol) or args.tol <= 0:
@@ -349,30 +368,24 @@ def main():
         ap.error("Install at least one oracle (pin or mujoco) to run verification")
 
     proc = subprocess.run(
-        ["moon", "run", "cmd/oracle_dump", "--target", args.target],
+        ["moon", "run", "cmd/oracle_dump", "--target", args.target]
+        + (["--", "--sweep"] if args.sweep else []),
         capture_output=True,
         text=True,
         check=True,
     )
-    # Extract the JSON array line from stdout
-    json_line = ""
-    for line in proc.stdout.splitlines():
-        s = line.strip()
-        if s.startswith("[") and s.endswith("]"):
-            json_line = s
-    if not json_line:
-        raise RuntimeError(f"Failed to parse oracle_dump JSON:\n{proc.stdout}\n{proc.stderr}")
     try:
-        cases = json.loads(json_line)
-        check_coverage(cases, formats)
+        batches = read_samples(proc.stdout, formats, 16 if args.sweep else 1)
     except (KeyError, TypeError, ValueError) as exc:
         ap.error(f"Invalid oracle dump: {exc}")
 
     rows = []
     failed = False
     in_gha = os.environ.get("GITHUB_ACTIONS") == "true"
-    for case in cases:
+    for index, case in ((i, c) for i, batch in enumerate(batches) for c in batch):
         name = case["name"]
+        if args.sweep:
+            name += f" #{index:02d}"
         fmt = case["format"]
         try:
             if fmt == "urdf" and HAS_PINOCCHIO:
@@ -406,11 +419,11 @@ def main():
                 print(f"::error title=Oracle mismatch ({name} vs {oracle_name})::{top}")
             for ek, ev in sorted(errs.items(), key=lambda x: -x[1]):
                 print(f"       {ek:16s} = {ev:.3e}")
-        elif in_gha:
+        elif in_gha and not args.sweep:
             print(f"::notice title=Oracle pass ({name} vs {oracle_name})::{len(errs)} ops max_err({worst_k})={worst_v:.3e}")
 
     checked = sum(row[2] for row in rows)
-    expected = sum(len(MODELS[fmt]) * len(OPERATORS[fmt]) for fmt in formats)
+    expected = len(batches) * sum(len(MODELS[fmt]) * len(OPERATORS[fmt]) for fmt in formats)
     print(f"[{'FAIL' if failed else 'PASS'}] Checked {checked}/{expected} oracle comparisons")
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY", "")
     if args.write_report or summary_path:

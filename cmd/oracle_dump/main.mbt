@@ -164,7 +164,7 @@ fn dump_case(
 }
 
 ///|
-fn main raise {
+fn sample(offset : Int32) -> String raise {
   let cases = [
     dump_case(
       "planar_2link",
@@ -172,7 +172,7 @@ fn main raise {
       @fixtures.planar_2link_urdf,
       @parser.parse_urdf(@fixtures.planar_2link_urdf),
       "tip",
-      11,
+      11 + offset,
     ),
     dump_case(
       "ur5",
@@ -180,7 +180,7 @@ fn main raise {
       @fixtures.ur5_urdf,
       @parser.parse_urdf(@fixtures.ur5_urdf),
       "ee_link",
-      23,
+      23 + offset,
     ),
     dump_case(
       "franka_panda",
@@ -188,7 +188,7 @@ fn main raise {
       @fixtures.franka_panda_urdf,
       @parser.parse_urdf(@fixtures.franka_panda_urdf),
       "panda_tcp",
-      37,
+      37 + offset,
     ),
     dump_case(
       "push_cube",
@@ -196,7 +196,7 @@ fn main raise {
       @fixtures.push_cube_mjcf,
       @parser.parse_mjcf(@fixtures.push_cube_mjcf),
       "pusher_site",
-      53,
+      53 + offset,
     ),
     dump_case(
       "peg_in_hole",
@@ -204,7 +204,7 @@ fn main raise {
       @fixtures.peg_in_hole_mjcf,
       @parser.parse_mjcf(@fixtures.peg_in_hole_mjcf),
       "peg_tip",
-      71,
+      71 + offset,
     ),
   ]
   let sb = StringBuilder()
@@ -216,5 +216,17 @@ fn main raise {
     sb.write_string(cases[i])
   }
   sb.write_char(']')
-  println(sb.to_string())
+  sb.to_string()
+}
+
+///|
+fn main raise {
+  // Keep the baseline as round zero so old reports remain reproducible.
+  if @env.args().contains("--sweep") {
+    for i in 0..<16 {
+      println(sample(i * 47))
+    }
+  } else {
+    println(sample(0))
+  }
 }

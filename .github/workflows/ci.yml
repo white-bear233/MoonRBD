@@ -67,7 +67,7 @@ jobs:
       - name: Check oracle coverage and error reporting
         run: python3 -B -m unittest oracle.test_verify_oracle
       - name: Run Pinocchio + MuJoCo differential verification
-        run: python3 oracle/verify_oracle.py --target wasm-gc --require-pinocchio --require-mujoco --tol 1e-10
+        run: python3 oracle/verify_oracle.py --target wasm-gc --require-pinocchio --require-mujoco --tol 1e-10 --sweep
 
   pages:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

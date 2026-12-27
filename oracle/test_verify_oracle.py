@@ -14,6 +14,16 @@ MJCF = [{"format": "mjcf", "name": name} for name in ("push_cube", "peg_in_hole"
 
 
 class OracleTests(unittest.TestCase):
+    def test_seed_sweep_requires_distinct_complete_samples(self):
+        def batch(n):
+            return json.dumps([dict(case, q=[n], v=[0], a=[0]) for case in URDF])
+
+        valid = batch(0) + "\n" + batch(1)
+        self.assertEqual(len(oracle.read_samples(valid, {"urdf"}, 2)), 2)
+        for invalid in (batch(0), batch(0) + "\n" + batch(0), batch(0) + "\n[]"):
+            with self.assertRaises(ValueError):
+                oracle.read_samples(invalid, {"urdf"}, 2)
+
     def test_coverage(self):
         oracle.check_coverage(URDF, {"urdf"})
         oracle.check_coverage(MJCF, {"mjcf"})
