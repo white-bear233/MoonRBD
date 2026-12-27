@@ -1,5 +1,7 @@
 name: CI
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -32,6 +34,13 @@ jobs:
           node demo/smoke_test.mjs
           bash demo/build_core.sh
           node demo/smoke_test.mjs
+      - name: Stage the static workbench
+        if: matrix.target == 'js' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: bash .github/pages.sh
+      - uses: actions/upload-pages-artifact@v4
+        if: matrix.target == 'js' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          path: _build/pages
       - name: Run the Mooncakes example from an unpacked dependency
         if: matrix.target == 'wasm-gc'
         run: |
@@ -55,3 +64,21 @@ jobs:
         run: python3 -B -m unittest oracle.test_verify_oracle
       - name: Run Pinocchio + MuJoCo differential verification
         run: python3 oracle/verify_oracle.py --target wasm-gc --require-pinocchio --require-mujoco --tol 1e-10
+
+  pages:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [verify, oracle]
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - name: Deploy the verified workbench
+        id: publish
+        uses: actions/deploy-pages@v4

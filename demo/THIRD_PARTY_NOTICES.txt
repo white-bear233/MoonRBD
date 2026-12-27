@@ -257,8 +257,10 @@ the following restrictions:
  3. This notice may not be removed or altered from any source distribution.
 -------------------------------------------------------------------------------
 
-2. Three.js (Loaded at Runtime via CDN in `demo/index.html`)
+2. Three.js (three@0.170.0)
 ------------------------------------------------------------
 `demo/index.html` loads Three.js (`three@0.170.0`, MIT License,
 Copyright © 2010-2024 three.js authors, https://threejs.org/) at runtime via
-CDN import map and does not vendor Three.js source files in this repository.
+CDN import map when run locally. GitHub Pages serves Three.js and OrbitControls
+from the same origin. The full MIT license is included at vendor/THREE-LICENSE.txt
+in the Pages site.

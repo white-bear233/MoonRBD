@@ -255,9 +255,9 @@ the following restrictions:
  3. This notice may not be removed or altered from any source distribution.
 ```
 
-### 1.2 Three.js（浏览器端运行时 CDN 加载，未打包入仓库）
+### 1.2 Three.js
 
-- [`demo/index.html`](demo/index.html) 通过 jsDelivr CDN import map 在浏览器运行时加载 Three.js (`three@0.170.0`，MIT License，Copyright © 2010–2024 three.js authors)。
+- [`demo/index.html`](demo/index.html) 本地运行时通过 jsDelivr 加载 Three.js (`three@0.170.0`，MIT License，Copyright © 2010–2024 three.js authors)。[部署脚本](.github/pages.sh) 将 Three.js、OrbitControls 和上游许可全文一同放入 GitHub Pages 站点的 `vendor/` 目录。
 
 ## 2. 学术文献与格式规范参考（算法独立实现）
 
