@@ -1,25 +1,50 @@
-MoonRBD Browser Workbench (`demo/`) — Third-Party Software Notices
-==================================================================
+MoonRBD Browser Workbench — Third-Party Software Notices
+========================================================
 
-1. `demo/moonrbd_core.mjs`
---------------------------
-`demo/moonrbd_core.mjs` is compiled from MoonRBD's `demo_bridge` package using
-the MoonBit JS backend (`moon build demo_bridge --target js --release`). It
+Distribution files relative to this document
+  ./LICENSE                  Apache License, Version 2.0
+  ./NOTICE                   MoonRBD and upstream attributions
+  ./THIRD_PARTY_NOTICES.md   References and source links
+  ./vendor/THREE-LICENSE.txt Three.js MIT license
+
+1. MoonRBD browser core (moonrbd_core.mjs)
+------------------------------------------
+MoonRBD
+Copyright 2026 MoonRBD Contributors (https://github.com/white-bear233/MoonRBD)
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+===============================================================================
+Third-Party Notices for Bundled Browser Distribution (`demo/moonrbd_core.mjs`)
+===============================================================================
+
+The compiled browser distribution artifact `demo/moonrbd_core.mjs` is built
+from pure MoonBit source (`demo_bridge/`) using `moon build --target js` and
 statically bundles portions of the MoonBit Standard Library
-(`moonbitlang/core`, Apache License 2.0), including `internal/strconv`'s
-Eisel-Lemire decimal-to-binary64 parser and power-of-10 lookup tables
-(`strconv_eisel_lemire.mbt`, `strconv_eisel_lemire_table.mbt`) adapted from
-Go 1.26.2 (`internal/strconv/atofeisel.go` and `pow10tab.go`).
+(`moonbitlang/core`, Apache-2.0), including `internal/strconv`'s Eisel-Lemire
+floating-point parser and power-of-10 lookup tables adapted from Go.
 
-MoonBit Standard Library (`moonbitlang/core`) License:
-  Copyright 2025-2026 International Digital Economy Academy
-  Licensed under the Apache License, Version 2.0 (see `../LICENSE`).
+MoonBit Standard Library (moonbitlang/core)
+Copyright 2025-2026 International Digital Economy Academy.
 
-The complete upstream NOTICE file from `moonbitlang/core` (including the Go
-Authors BSD-3-Clause copyright, conditions, and disclaimer) is reproduced
-verbatim below:
+Go 1.26.2 source file attributions (BSD-3-Clause)
+  src/internal/strconv/atofeisel.go
+  Copyright 2020 The Go Authors. All rights reserved.
+  src/internal/strconv/pow10tab.go
+  Copyright 2025 The Go Authors. All rights reserved.
+
+In accordance with Apache License 2.0 Section 4(c)-(d) and the BSD-3-Clause
+license requirements, the complete upstream NOTICE from `moonbitlang/core`
+is preserved verbatim below:
 
 -------------------------------------------------------------------------------
+Upstream NOTICE from `moonbitlang/core` (Apache-2.0)
+-------------------------------------------------------------------------------
+
 This product includes software developed at
 International Digital Economy Academy (https://www.idea.edu.cn/).
 
@@ -255,12 +280,29 @@ the following restrictions:
     misrepresented as being the original software.
 
  3. This notice may not be removed or altered from any source distribution.
--------------------------------------------------------------------------------
 
-2. Three.js (three@0.170.0)
-------------------------------------------------------------
-`demo/index.html` loads Three.js (`three@0.170.0`, MIT License,
-Copyright © 2010-2024 three.js authors, https://threejs.org/) at runtime via
-CDN import map when run locally. GitHub Pages serves Three.js and OrbitControls
-from the same origin. The full MIT license is included at vendor/THREE-LICENSE.txt
-in the Pages site.
+2. Three.js and OrbitControls (three@0.170.0)
+---------------------------------------------
+The viewer loads these modules separately from the MoonBit core.
+
+The MIT License
+
+Copyright © 2010-2024 three.js authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.

@@ -17,6 +17,15 @@ statically bundles portions of the MoonBit Standard Library
 (`moonbitlang/core`, Apache-2.0), including `internal/strconv`'s Eisel-Lemire
 floating-point parser and power-of-10 lookup tables adapted from Go.
 
+MoonBit Standard Library (moonbitlang/core)
+Copyright 2025-2026 International Digital Economy Academy.
+
+Go 1.26.2 source file attributions (BSD-3-Clause)
+  src/internal/strconv/atofeisel.go
+  Copyright 2020 The Go Authors. All rights reserved.
+  src/internal/strconv/pow10tab.go
+  Copyright 2025 The Go Authors. All rights reserved.
+
 In accordance with Apache License 2.0 Section 4(c)-(d) and the BSD-3-Clause
 license requirements, the complete upstream NOTICE from `moonbitlang/core`
 is preserved verbatim below:

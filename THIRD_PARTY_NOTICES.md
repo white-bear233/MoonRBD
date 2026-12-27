@@ -2,18 +2,17 @@
 
 ## 1. 浏览器编译分发产物包含的第三方组件
 
-本仓库中的浏览器端计算内核分发文件 [`demo/moonrbd_core.mjs`](demo/moonrbd_core.mjs) 由 [`demo_bridge/`](demo_bridge/) 经 `moon build demo_bridge --target js --release` 编译生成，并静态打包了部分 MoonBit 标准库（[`moonbitlang/core`](https://github.com/moonbitlang/core)，Apache-2.0），其中包括由 Go 1.26.2 衍生移植的 Eisel–Lemire 浮点解析实现及 10 的幂次查找表（`internal/strconv/strconv_eisel_lemire.mbt` 与 `internal/strconv/strconv_eisel_lemire_table.mbt`，源自 Go `internal/strconv/atofeisel.go` 及生成表 `internal/strconv/pow10tab.go`）。
+[浏览器计算内核](https://white-bear233.github.io/MoonRBD/moonrbd_core.mjs) 由 [demo_bridge](https://github.com/white-bear233/MoonRBD/tree/main/demo_bridge) 编译生成，静态包含 [MoonBit 标准库](https://github.com/moonbitlang/core) 的部分代码。`internal/strconv` 的 Eisel–Lemire 浮点解析实现和十次幂查找表源自 Go 1.26.2，适用 [Go 的 BSD-3-Clause 许可](https://github.com/golang/go/blob/go1.26.2/LICENSE)。
 
-为严格履行 Apache-2.0（第 4(a)/(c)/(d) 条）与 Go BSD-3-Clause 许可条款，以下位置均完整保留了对应的上游 `NOTICE`、版权声明、BSD-3-Clause 条件及免责声明：
+- [src/internal/strconv/atofeisel.go](https://github.com/golang/go/blob/go1.26.2/src/internal/strconv/atofeisel.go) · Copyright 2020 The Go Authors. All rights reserved.
+- [src/internal/strconv/pow10tab.go](https://github.com/golang/go/blob/go1.26.2/src/internal/strconv/pow10tab.go) · Copyright 2025 The Go Authors. All rights reserved.
 
-- 仓库根目录 [`NOTICE`](NOTICE)
-- 浏览器分发目录 [`demo/THIRD_PARTY_NOTICES.txt`](demo/THIRD_PARTY_NOTICES.txt)
-- [`demo/moonrbd_core.mjs`](demo/moonrbd_core.mjs) 文件顶部内嵌的完整许可声明头（由 [`demo/build_core.sh`](demo/build_core.sh) / [`demo/build_core.ps1`](demo/build_core.ps1) 在每次构建时自动注入）
+两条文件署名列在上游原文之外。[NOTICE](./NOTICE) 和[浏览器分发声明](https://white-bear233.github.io/MoonRBD/THIRD_PARTY_NOTICES.txt) 均保留了完整的上游 NOTICE，包含 Go 版权、三项条件与免责声明。[构建脚本](https://github.com/white-bear233/MoonRBD/blob/main/demo/bundle.mjs) 将浏览器分发声明与 Apache-2.0 许可全文嵌入 JS 文件头。
 
 ### 1.1 MoonBit Standard Library (`moonbitlang/core`) — Apache-2.0
 
 - Copyright 2025–2026 International Digital Economy Academy (<https://www.idea.edu.cn/>)
-- License: Apache License, Version 2.0（全文见 [`LICENSE`](LICENSE)）
+- License: Apache License, Version 2.0（全文见 [`LICENSE`](./LICENSE)）
 
 以下为 `moonbitlang/core` 上游 `NOTICE` 原文（含 Go BSD-3-Clause 声明及其他上游归属）：
 
@@ -257,7 +256,7 @@ the following restrictions:
 
 ### 1.2 Three.js
 
-- [`demo/index.html`](demo/index.html) 本地运行时通过 jsDelivr 加载 Three.js (`three@0.170.0`，MIT License，Copyright © 2010–2024 three.js authors)。[部署脚本](.github/pages.sh) 将 Three.js、OrbitControls 和上游许可全文一同放入 GitHub Pages 站点的 `vendor/` 目录。
+- [工作台](https://white-bear233.github.io/MoonRBD/) 本地运行时通过 jsDelivr 加载 Three.js (`three@0.170.0`，MIT License，Copyright © 2010–2024 three.js authors)。[部署脚本](https://github.com/white-bear233/MoonRBD/blob/main/.github/pages.sh) 将 Three.js、OrbitControls 和 [MIT 许可全文](https://white-bear233.github.io/MoonRBD/vendor/THREE-LICENSE.txt) 一同放入站点的 `vendor/` 目录。
 
 ### 1.3 命令行文件读取
 

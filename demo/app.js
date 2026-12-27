@@ -3,6 +3,17 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import * as MoonRBD from "./moonrbd_core.mjs";
 import { mountImporter } from "./import.js";
 
+const licenses = document.querySelector(".licenses");
+document.addEventListener("click", event => {
+  if (!licenses.contains(event.target) || event.target.closest("a")) licenses.open = false;
+});
+licenses.addEventListener("keydown", event => {
+  if (event.key === "Escape") {
+    licenses.open = false;
+    licenses.querySelector("summary").focus();
+  }
+});
+
 const MODE_COLORS = {
   Stick: 0x22c55e,
   Slip: 0xf97316,

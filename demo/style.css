@@ -46,6 +46,23 @@ body {
   gap: 16px;
 }
 
+.licenses { position: relative; font-size: 12px; }
+.licenses summary { color: var(--muted); cursor: pointer; padding: 7px; }
+.licenses nav {
+  position: absolute;
+  z-index: 10;
+  right: 0;
+  top: 100%;
+  padding: 6px;
+  background: var(--panel-alt);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px #0006;
+  white-space: nowrap;
+}
+.licenses a { display: block; color: var(--text); padding: 9px 12px; text-decoration: none; }
+.licenses a:hover, .licenses a:focus-visible, .licenses summary:hover { color: var(--accent); }
+
 .brand {
   display: flex;
   align-items: center;
