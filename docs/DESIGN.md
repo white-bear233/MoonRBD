@@ -154,7 +154,9 @@ $$M(q)\ddot{q} + C(q, \dot{q})\dot{q} + g(q) = \tau + \sum_{k=1}^{K} J_{c,k}(q)^
 这是将通用多体动力学推向**操作仿真与世界模型结合**的核心模块：
 
 1. **窄相几何碰撞与接触流形**：
-   - 内置常用机械臂/物体碰撞几何原语：`Plane`、`Sphere`、`Box`（OBB）、`Capsule`、`Cylinder`（含解析距离与 Box-Plane / Box-Box / Capsule-Plane / Capsule-Box / Sphere-* 多点接触流形生成）。
+   - 平面与球、盒、胶囊、圆柱和椭球按支撑点或特征点生成接触。球与有限圆柱使用解析距离，区分侧面、端面、边缘及内部情形。
+   - 盒与盒、胶囊与盒优先保留多点接触。采样为空时，以及其他没有专用公式的凸体组合，调用[凸体检测](../contact/convex.mbt)。在两形状的 Minkowski 差上维护一个内接多面体，向距离原点最近的边界扩展，用重心坐标恢复两侧表面点。该路径输出单个近似接触，最多迭代 80 次。深度重叠或近退化时精度有限。
+   - `Mesh` 用各轴按 `scale` 缩放的 0.1 m 立方体占位，不读取顶点。此模型仅支持离散时刻的接触检测。
    - 每个接触点构造标准局部正交接触系 $(t_1, t_2, n)$，计算穿透深度 $\phi_k$ 及 3D 接触雅可比 $J_{c,k}(q) \in \mathbb{R}^{3 \times n_v}$。
 2. **Delassus 算子与无约束速度**：
    - 利用树稀疏 Cholesky 分解高效构建 Delassus 矩阵 $G = J_c M^{-1} J_c^T + \text{diag}(R)$ 及自由接触速度 $v_{\text{free}} = J_c (v + \Delta t \, M^{-1}(\tau - b(q,v))) + \text{Baumgarte}(\phi_k)$。
@@ -199,13 +201,14 @@ $$M(q)\ddot{q} + C(q, \dot{q})\dot{q} + g(q) = \tau + \sum_{k=1}^{K} J_{c,k}(q)^
 
 ## 5. Three.js 与 MoonBit JS 交互工作台
 
-工作台加载 [demo_bridge](../demo_bridge/) 经 MoonBit JS 后端编译的 ES 模块。Three.js 负责三维渲染，仿真和轨迹审计在浏览器本机执行。[运行说明与实录](../README.md#工作台演示)提供了四个场景的操作步骤。
+工作台加载 [demo_bridge](../demo_bridge/) 经 MoonBit JS 后端编译的 ES 模块。Three.js 负责三维渲染，仿真和轨迹审计在浏览器本机执行。[运行说明与实录](../README.md#工作台演示)展示四个内置场景。[导入页](https://white-bear233.github.io/MoonRBD/#import) 可加载本地模型。
 
-- **4 个内置场景**：
+- **四个内置场景与本地模型导入**
   1. **Franka 7-DOF 动力学探针**：拖动关节角度/外力，实时观察空间雅可比奇异值、RNEA 力矩与质心位置；
   2. **Push-Cube 接触模式实验室**：机械臂推桌上立方体，实时渲染每个接触点的 **3D 半透明库仑摩擦锥**（绿=Stick 粘滞、橙=Slip 滑动、灰=Separate 分离）与接触力矢量，在线调摩擦系数 $\mu$ 立刻看到从粘滞变滑动；
   3. **Peg-in-Hole 插装接触诊断**：实时展示多点侧壁接触力、卡滞判定与接触模式时间轴；
   4. **World-Model Rollout 物理体检**：左右/叠加对比「真实物理轨迹」与「带接触违背的预测轨迹」，高亮标出穿模帧、超摩擦锥箭头与动力学残差曲线，并支持用户上传自己的 JSON 轨迹文件本地审计。
+  5. **导入本地模型**　[浏览器入口](../demo/import.js) 读取文件文本，交给 [MoonBit 接口](../demo_bridge/import.mbt) 编译。滑块输入切空间增量，`integrate` 更新配置，`rnea` 计算静止时的重力补偿，`detect_contacts` 标记当前接触。CLI 的 `--file` 与页面都用 [parse_model](../parser/import.mbt) 按 XML 根节点识别格式。
 
 ---
 

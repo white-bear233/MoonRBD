@@ -13,6 +13,8 @@
 </p>
 
 <p align="center">
+  <a href="https://white-bear233.github.io/MoonRBD/"><strong>在线演示</strong></a> ·
+  <a href="https://white-bear233.github.io/MoonRBD/#import">打开自己的 URDF / MJCF</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="docs/media/workbench.mp4?raw=true">24 秒实录</a> ·
   <a href="#用-moonbit-计算关节力矩">代码示例</a> ·
@@ -36,7 +38,7 @@ Franka Panda 从 `Ready` 伸到 `Reach`，第二关节的重力补偿力矩从 *
 moon add white-bear233/moonrbd@0.2.1
 ```
 
-**直接运行示例**　如果想先看结果，克隆仓库即可运行[重力补偿示例](cmd/gravity/main.mbt)。计算内核只依赖 MoonBit 标准库。
+**从源码运行**　文件导入、扩展碰撞检测和随机测试已合入 GitHub `main`。Mooncakes 的 `0.2.1` 对应[较早的发布源码](https://github.com/white-bear233/MoonRBD/tree/190c0fbe15dd9de0bf25a49a6a896e399bfdacc9)。运行[重力补偿示例](cmd/gravity/main.mbt)前用 `moon update` 更新索引。计算内核只依赖标准库，命令行读文件使用 `moonbitlang/x/fs`。
 
 ```sh
 git clone https://github.com/white-bear233/MoonRBD.git
@@ -52,7 +54,7 @@ J2 = -47.161908969677256 N·m
 a2 = -1.754348843282647e-14 rad/s²
 ```
 
-**浏览器演示**　仓库已包含编译好的 [MoonBit JS 模块](demo/moonrbd_core.mjs)。只体验[四个场景](#工作台演示)时，可以跳过 MoonBit 安装，在仓库根目录用 [Node.js](https://nodejs.org/) 启动静态服务器。
+**浏览器演示**　直接打开[在线工作台](https://white-bear233.github.io/MoonRBD/)，无需安装 MoonBit。GitHub Pages 从同一站点加载 Three.js 和[编译后的 MoonBit 模块](demo/moonrbd_core.mjs)。本地运行时，也可以在仓库根目录用 [Node.js](https://nodejs.org/) 启动静态服务器。
 
 ```sh
 npx --yes http-server@14.1.1 demo -a 127.0.0.1 -p 8080 -c-1
@@ -72,6 +74,25 @@ moon run cmd/moonrbd -- sim --model push_cube --solver admm --steps 80
 [step 10 t=0.04s] pair(0,4): Separate -> Stick (MakeContact)
 [step 25 t=0.1s] pair(0,4): Stick -> Slip (StickToSlip)
 ```
+
+## 导入自己的 URDF 或 MJCF
+
+打开[模型导入页](https://white-bear233.github.io/MoonRBD/#import)，选择或拖入单个 `.urdf`、`.mjcf` 或 `.xml` 文件。解析和计算都在当前浏览器标签页内完成，文件不会上传。
+
+[![本地导入两关节机械臂，调节两个关节后，左侧显示实时重力补偿力矩，蓝点标出质心](docs/media/import.webp)](https://white-bear233.github.io/MoonRBD/#import)
+
+- **机械臂**　打开 [arm.urdf](demo/models/arm.urdf)，调节两个关节到 −0.320 和 0.480 rad。上臂与前臂的重力补偿力矩分别约为 −3.548 和 −1.175 N·m。勾选 `Show collision geometry only` 查看参与碰撞的两个盒子。
+- **落球**　切到 `Ball · MJCF`，把 `ball · z` 调到 −0.200 m。球底穿过平面 5 mm，出现一个橙色接触点。要看自由落体从释放到落地的过程，运行下面的 `sim` 命令。
+
+```sh
+moon run cmd/moonrbd --target wasm-gc -- inspect --file demo/models/arm.urdf --json
+moon run cmd/moonrbd --target wasm-gc -- dynamics --file demo/models/arm.urdf --json
+moon run cmd/moonrbd --target wasm-gc -- sim --file demo/models/drop.xml --steps 90 --json
+```
+
+`inspect` 输出可动质量 2.3 kg 和 2 个自由度。`dynamics` 用可复现的状态检查正、逆动力学的一致性。`sim` 使用中性位姿和零控制输入，按 [drop.xml](demo/models/drop.xml) 的 0.003 s 步长推进，在第 66 步（0.198 s）报告 `MakeContact`。
+
+[解析器](parser/import.mbt) 按 XML 根节点识别格式。请先展开 Xacro 和外部 `include`。网格以按各轴比例缩放的 0.1 m 立方体占位。浏览器预览限制为 2 MiB、256 个刚体、256 个几何体及 128 个自由度。
 
 ## 工作台演示
 
@@ -141,7 +162,7 @@ fn main raise {
 }
 ```
 
-换用自己的模型时，把 XML 字符串交给 `parse_urdf` 或 `parse_mjcf`，并按关节顺序设置 `q`。解析器支持的元素和错误诊断示例见[解析测试](parser/parser_test.mbt)。
+从 `main` 构建时，`@parser.parse_model(xml)` 返回模型和格式名。在 Mooncakes 0.2.1 中，把 XML 字符串交给 `parse_urdf` 或 `parse_mjcf`，并按关节顺序设置 `q`。解析器支持的元素和错误诊断示例见[解析测试](parser/parser_test.mbt)。
 
 ## 按任务查找 API
 
@@ -169,14 +190,16 @@ moon run cmd/moonrbd -- bench --iters 200
 
 ## 数值验证
 
-[v0.2.1](moon.mod) 的 [CI](.github/workflows/ci.yml) 在 **Native、JavaScript、Wasm-GC** 上分别检查、构建并运行 **45 项 MoonBit 测试**，另在 Wasm-GC 上用 Python 调用 Pinocchio 和 MuJoCo 做独立数值对照。
+[三端 CI](https://github.com/white-bear233/MoonRBD/actions/workflows/ci.yml) 在 **Native、JavaScript、Wasm-GC** 上分别检查、构建并执行 **53 项 MoonBit 测试**，还会从磁盘读入真实模型，验证命令行的输出和错误处理。
 
-| 对照库 | 模型 × 检查项 | 最大误差 |
-| --- | ---: | ---: |
-| Pinocchio | 3 × 24 | `7.163e-12` |
-| MuJoCo | 2 × 6 | `5.274e-16` |
+| 对照库 | 模型 × 状态 × 算子 | 检查项 | 最大混合误差 |
+| --- | ---: | ---: | ---: |
+| Pinocchio 4.1.0 | 3 × 16 × 24 | 1,152 | `4.399e-11` |
+| MuJoCo 4.1.0 | 2 × 16 × 6 | 192 | `8.327e-16` |
 
-[验证报告](docs/conformance.md) 中 **84 项检查全部通过**，误差阈值为 `1e-10`。Pinocchio 对照包含解析导数，MuJoCo 对照覆盖质量、质心、`site` 的世界坐标、质量矩阵、逆动力学与动能。摩擦和接触模式由[求解器测试](contact/multi_solver_test.mbt)与[操作场景回归](contact/manipulation_test.mbt)验证。
+[1,344 项数值对照](docs/conformance.md)均通过 `1e-10` 阈值。Pinocchio 对照包含解析导数，MuJoCo 对照覆盖质量、质心、站点位置、质量矩阵、逆动力学和动能。对照时关闭 MuJoCo 接触约束。
+
+[碰撞测试](contact/geometry_wbtest.mbt)另用固定种子生成 **720 组输入**，检查距离、法向和相交判定。检测覆盖平面与五种实体原语，包括倾斜圆柱、椭球和无顶点互含的交叉细盒。通用凸体路径返回单个近似接触点，目前只做离散检测。[摩擦求解](contact/multi_solver_test.mbt)和[操作场景](contact/manipulation_test.mbt)各有回归测试。
 
 <details>
 <summary>本地测试与浏览器内核构建</summary>
