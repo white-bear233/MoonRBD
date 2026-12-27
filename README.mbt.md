@@ -2,14 +2,15 @@
 
 MoonRBD 是纯 MoonBit 机器人多体动力学库，支持 Native、JavaScript 和 Wasm-GC。计算内核只依赖标准库。
 
-[交互工作台与演示视频](https://github.com/white-bear233/MoonRBD#工作台演示) · [命令行示例](https://github.com/white-bear233/MoonRBD#按任务查找-api) · [数值验证](https://github.com/white-bear233/MoonRBD/blob/main/docs/conformance.md)
+[在线工作台](https://white-bear233.github.io/MoonRBD/) · [导入自己的模型](https://white-bear233.github.io/MoonRBD/#import) · [命令行示例](https://github.com/white-bear233/MoonRBD#按任务查找-api) · [数值验证](https://github.com/white-bear233/MoonRBD/blob/main/docs/conformance.md)
 
 ## 计算机械臂的重力补偿力矩
 
 安装 [MoonBit](https://www.moonbitlang.com/download/) 后，在已有模块的根目录执行以下命令。推荐使用 `moonc 1.0.0-rc3` 或更新版本。
 
 ```sh
-moon add white-bear233/moonrbd@0.2.1
+moon update
+moon add white-bear233/moonrbd@0.3.0
 ```
 
 新建 `cmd/gravity/moon.pkg`，导入三个子包。
@@ -29,7 +30,7 @@ pkgtype(kind: "executable")
 ```moonbit nocheck
 ///|
 fn main raise {
-  let robot = @parser.parse_urdf(@fixtures.franka_panda_urdf)
+  let (robot, _) = @parser.parse_model(@fixtures.franka_panda_urdf)
   let data = robot.data()
   let q = [0.0, 0.65, 0.0, -0.9, 0.0, 1.65, 0.78, 0.038, 0.038]
   let zero = Array::make(robot.nv, 0.0)
@@ -41,6 +42,12 @@ fn main raise {
 ```
 
 运行 `moon run cmd/gravity --target wasm-gc`。第二关节的补偿力矩约为 **−47.16 N·m**，回算角加速度接近 **0 rad/s²**。
+
+## 使用自己的模型
+
+v0.3.0 新增的 `@parser.parse_model(xml)` 接收完整 XML 字符串，按根节点识别格式，返回模型和格式名（`URDF` 或 `MJCF`）。替换示例中的模型后，请按关节顺序调整 `q`。外部引用需要提前展开，网格使用按比例缩放的盒子占位。
+
+也可以在[在线工作台](https://white-bear233.github.io/MoonRBD/#import)直接打开文件，或克隆仓库后用 [CLI](https://github.com/white-bear233/MoonRBD#导入自己的-urdf-或-mjcf) 运行 `inspect`、`dynamics` 和 `sim`。
 
 ## 其他入口
 

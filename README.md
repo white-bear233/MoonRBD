@@ -7,7 +7,7 @@
 
 <p align="center">
   <a href="https://github.com/white-bear233/MoonRBD/actions/workflows/ci.yml"><img src="https://github.com/white-bear233/MoonRBD/actions/workflows/ci.yml/badge.svg?branch=main" alt="三端构建与数值验证"></a>
-  <a href="https://mooncakes.io/docs/white-bear233/moonrbd"><img src="https://img.shields.io/badge/Mooncakes-v0.2.1-995b20" alt="Mooncakes v0.2.1"></a>
+  <a href="https://mooncakes.io/docs/white-bear233/moonrbd@0.3.0"><img src="https://img.shields.io/badge/Mooncakes-v0.3.0-995b20" alt="Mooncakes v0.3.0"></a>
   <a href="moon.mod"><img src="https://img.shields.io/badge/Native-JS_%C2%B7_Wasm--GC-3658a4" alt="Native、JavaScript 与 Wasm-GC"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-087975" alt="Apache-2.0"></a>
 </p>
@@ -35,10 +35,11 @@ Franka Panda 从 `Ready` 伸到 `Reach`，第二关节的重力补偿力矩从 *
 **在已有项目中使用**　在模块根目录添加 [Mooncakes 包](https://mooncakes.io/docs/white-bear233/moonrbd)，然后按[代码示例](#用-moonbit-计算关节力矩)导入所需的子包。
 
 ```sh
-moon add white-bear233/moonrbd@0.2.1
+moon update
+moon add white-bear233/moonrbd@0.3.0
 ```
 
-**从源码运行**　文件导入、扩展碰撞检测和随机测试已合入 GitHub `main`。Mooncakes 的 `0.2.1` 对应[较早的发布源码](https://github.com/white-bear233/MoonRBD/tree/190c0fbe15dd9de0bf25a49a6a896e399bfdacc9)。运行[重力补偿示例](cmd/gravity/main.mbt)前用 `moon update` 更新索引。计算内核只依赖标准库，命令行读文件使用 `moonbitlang/x/fs`。
+**从源码运行**　克隆仓库后可直接运行[重力补偿示例](cmd/gravity/main.mbt)和[文件导入命令](#导入自己的-urdf-或-mjcf)。计算内核只依赖标准库，命令行读文件使用 `moonbitlang/x/fs`。
 
 ```sh
 git clone https://github.com/white-bear233/MoonRBD.git
@@ -150,7 +151,7 @@ pkgtype(kind: "executable")
 
 ```moonbit
 fn main raise {
-  let robot = @parser.parse_urdf(@fixtures.franka_panda_urdf)
+  let (robot, _) = @parser.parse_model(@fixtures.franka_panda_urdf)
   let data = robot.data()
   let q = [0.0, 0.65, 0.0, -0.9, 0.0, 1.65, 0.78, 0.038, 0.038]
   let zero = Array::make(robot.nv, 0.0)
@@ -162,7 +163,7 @@ fn main raise {
 }
 ```
 
-从 `main` 构建时，`@parser.parse_model(xml)` 返回模型和格式名。在 Mooncakes 0.2.1 中，把 XML 字符串交给 `parse_urdf` 或 `parse_mjcf`，并按关节顺序设置 `q`。解析器支持的元素和错误诊断示例见[解析测试](parser/parser_test.mbt)。
+从 v0.3.0 开始，`@parser.parse_model(xml)` 接收 XML 字符串，返回模型和格式名（`URDF` 或 `MJCF`）。已有代码仍可调用 `parse_urdf` 或 `parse_mjcf`。换用自己的模型时，请按关节顺序设置 `q`。支持的元素和错误诊断示例见[解析测试](parser/parser_test.mbt)。
 
 ## 按任务查找 API
 
