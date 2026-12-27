@@ -17,9 +17,9 @@ jobs:
       - name: Require moonc 1.0.0-rc3 or later
         run: |
           moon version --all
-          version=$(moonc -v | sed -E 's/^v([^+ ]+).*/\1/')
           # Debian sorts prereleases before the final version using a tilde.
-          dpkg --compare-versions "${version/-/~}" ge '1.0.0~rc3'
+          version=$(moonc -v | sed -E 's/^v([^+ ]+).*/\1/;s/-/~/')
+          dpkg --compare-versions "$version" ge '1.0.0~rc3'
       - run: moon update
       - run: moon fmt --check
       - run: moon check --target ${{ matrix.target }} --deny-warn

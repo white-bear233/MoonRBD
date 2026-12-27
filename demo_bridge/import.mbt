@@ -7,7 +7,6 @@ fn import_error(err : Error) -> String {
 ///|
 /// Compile once per file. Keep offsets in the tangent space, including for
 /// quaternion joints where the number of coordinates differs from the DoF.
-#export_name("open_model")
 pub fn open_model(xml : String) -> (String) -> String {
   try {
     let (m, format) = @parser.parse_model(xml)
@@ -77,4 +76,12 @@ pub fn open_model(xml : String) -> (String) -> String {
       _ => message
     }
   }
+}
+
+///|
+/// Native cannot expose closures through the C ABI. Only JS needs an FFI wrapper.
+#cfg(target="js")
+#export_name("open_model")
+pub fn open_model_js(xml : String) -> (String) -> String {
+  open_model(xml)
 }
