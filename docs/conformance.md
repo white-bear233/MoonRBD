@@ -3,7 +3,7 @@
 自动对拍阈值：`< 1.0e-10`（双精度混合绝对/相对最大误差 `|a - b| / max(1, |b|)`）。  
 所有指标均由 GitHub Actions [`oracle` 工作流](https://github.com/white-bear233/MoonRBD/actions/workflows/ci.yml) 在每次提交上自动运行 `python3 oracle/verify_oracle.py --target wasm-gc --require-pinocchio --require-mujoco --tol 1e-10` 复现。
 
-## 汇总表（实测 CI Run `#49324113428`，84/84 算子全部 PASS）
+## [实测汇总](https://github.com/white-bear233/MoonRBD/actions/runs/52077027835)（5 套模型合计 84 项，全部通过）
 
 | 基准模型 | 格式 | 自由度 ($n_q / n_v$) | 对拍上游版本 | 覆盖算子数 | 最大误差项 | 最大误差 | 状态 |
 |---|---|---:|---|---:|---|---:|---|
@@ -34,9 +34,10 @@
 ## 本地复现命令
 
 ```sh
-# 仅对拍 MuJoCo（Windows/macOS/Linux 均有预编译 wheel）
-python oracle/verify_oracle.py --target wasm-gc --require-mujoco --tol 1e-10
-
-# 完整 Pinocchio + MuJoCo 双上游对拍（Linux CI 标准命令）
-python3 oracle/verify_oracle.py --target wasm-gc --require-pinocchio --require-mujoco --tol 1e-10 --write-report docs/conformance.md
+# 在 Linux 的 Python 3.11 虚拟环境中，从仓库根目录执行
+python3 -m pip install pin==4.1.0 mujoco==4.1.0 numpy
+python3 -B -m unittest oracle.test_verify_oracle
+python3 oracle/verify_oracle.py --target wasm-gc --require-pinocchio --require-mujoco --tol 1e-10 --write-report _build/conformance.md
 ```
+
+生成的 `_build/conformance.md` 逐项列出误差。脚本会检查模型及算子是否齐全，并拒绝重复模型、维度不符或非有限误差。只有 MuJoCo 的环境可去掉 `--require-pinocchio`，此时 MJCF 的 12 项结果仅覆盖两套模型。

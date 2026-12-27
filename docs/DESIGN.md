@@ -1,8 +1,7 @@
 # MoonRBD 项目设计方案
 
-本文描述全量目标。当前初审 MVP 的实现范围、运行实录与接口契约见 [仓库首页](../README.md)。
+本文保留 2026 年 12 月立项时的算法设计和分阶段开发计划。下文的性能指标和路线图是设计目标。v0.2.0 的已实现功能、测试范围和复现步骤见[仓库首页](../README.md)、[验收清单](ACCEPTANCE.md)和[数值报告](conformance.md)。
 
-> **目标赛季**：2026 年 12 月 MoonBit 月赛验收（12-31 截止） → 冲刺 **第二赛季度（11 月—次年 1 月，一等奖 12,000 元）** 与 **上半年度评选（8 月—次年 1 月，一等奖 24,000 元，可叠加）**  
 > **项目名**：`MoonRBD`  
 > **定位**：纯 MoonBit、零 FFI、跨三端（Native / Wasm-GC / JS）的**机器人多体动力学、解析可微计算与接触力学引擎**  
 > **开源协议**：Apache-2.0
@@ -11,14 +10,13 @@
 
 ## 1. 选题定位与生态差异边界
 
-### 1.1 为什么这个定位具备冲刺季度 / 半年度大奖的竞争力
+### 1.1 设计目标
 
-参考刚公布的 8–10 月第一季度获奖名单（一等奖 `BioSeqs` 生物信息学库，二等奖 `floating` / `moonav1` 等硬核数值与系统库），评委最看重四个要素的叠加：
+MoonRBD 为多关节机器人提供广义坐标动力学，支持三类使用方式。
 
-1. **垂直专业壁垒高**：把机器人与物理仿真领域最核心的底层数学引擎完整引入 MoonBit，不是“壳工程”或薄封装。
-2. **生态空白且复用面广**：面向机器人控制、可微物理仿真、轨迹优化、浏览器端可视化与具身智能 / 世界模型研究，可作为整个 MoonBit 机器人生态的公共动力学底座。
-3. **权威上游可做高精度数值对拍**：直接与国际工业标准 **[Pinocchio](https://github.com/stack-of-tasks/pinocchio)**（BSD-2-Clause）和 **[MuJoCo](https://github.com/google-deepmind/mujoco)**（Apache-2.0）在相同标准机械臂模型上做逐算子数值差分，误差可量化到 $10^{-10} \sim 10^{-12}$ 量级。
-4. **科研深度 + 浏览器零安装交互展示**：结合你正在开展的**接触模式约束世界模型与机械臂操作**研究，上层自带「接触模式分类（`Separate / Stick / Slip`）+ 摩擦锥可视化 + 世界模型物理一致性审计」的 Wasm 实时工作台，既不牺牲底层库的通用性，又能在答辩时展示远超纯 CLI 库的视觉冲击力与科研说服力。
+1. **控制与优化**　给定关节状态，计算力矩、加速度、雅可比以及解析偏导。
+2. **接触仿真**　求解桌面推块和轴孔插装场景中的摩擦力，跟踪分离、静摩擦和滑动之间的转换。
+3. **轨迹审计**　用几何、运动学和动力学残差检查预测轨迹。审计与规划是独立子包，动力学内核不依赖界面或 Python。
 
 ### 1.2 与 MoonBit 现有生态包的精准边界（截至 2026-12-11 查重）
 
@@ -46,7 +44,7 @@ flowchart TB
     subgraph CORE["纯 MoonBit 通用多体动力学内核 (零 FFI / 零 IO)"]
         M1["math: SO3 / SE3 / Plucker 6D 空间代数 / 树稀疏线性代数"]
         M2["model: 运动树 Model / 预分配缓存 Data / 完整关节族与流形操作"]
-        M3["parser: URDF 1.0 + MJCF 全套编译器 + 诊断报告"]
+        M3["parser: URDF / MJCF 模型解析与错误诊断"]
         M4["algo: FK / 帧雅可比与 dJ_dt / RNEA / CRBA / ABA / Coriolis / Minv / 质心动量"]
         M5["deriv: RNEA 与 ABA 解析偏导 + 有限差分交叉验证"]
         M6["contact: 几何窄相检测 / Delassus 算子 / 3D 摩擦锥 PGS & ADMM / 接触模式分类 / Moreau-Jean 步进"]
@@ -58,8 +56,8 @@ flowchart TB
     end
 
     subgraph ENTRY["多端交付与验证入口"]
-        E1["cmd: Native CLI (inspect / dynamics / sim / audit / bench)"]
-        E2["demo: 浏览器 Wasm-GC 60fps 机械臂与摩擦锥交互工作台"]
+        E1["cmd: CLI (inspect / dynamics / sim / audit / plan / bench)"]
+        E2["demo_bridge + demo: MoonBit JS 与 Three.js 交互工作台"]
         E3["oracle: CI 官方 Python Pinocchio + MuJoCo 差分对拍套件"]
     end
 
@@ -75,41 +73,38 @@ flowchart TB
     A1 --> E1
     M6 --> E2
     A1 --> E2
-    A2 --> E2
+    A2 --> E1
     M4 -. "CI 数值对拍" .-> E3
     M5 -. "CI 导数对拍" .-> E3
-    M6 -. "CI 接触对拍" .-> E3
 ```
 
 ### 2.1 MoonBit 仓库与子包结构
 
-采用清晰的模块化包布局（发布为单个主模块 `white-bear233/moonrbd`，CLI 与演示外置，保证核心库零冗余依赖）：
+采用清晰的模块化包布局（发布为单个主模块 `white-bear233/moonrbd`，CLI 与演示分包，保证核心库零冗余依赖）：
 
 ```text
 MoonRBD/
-├── moon.mod                       # 主模块声明 (Apache-2.0, moonc >= 1.0.0)
+├── moon.mod                       # 主模块声明 (Apache-2.0, moonc >= 1.0.0-rc3)
 ├── math/                          # Vec3, Mat3, Quat, SE3, Motion, Force, Inertia, DenseMat, TreeCholesky
 ├── model/                         # JointModel(6类关节), Body, Frame, Model, Data, 流形 integrate/difference
-├── parser/                        # URDF 1.0 + MJCF 全套编译器, 严格结构与惯量正定/三角不等式校验
+├── parser/                        # URDF / MJCF 解析、结构与惯量校验
 ├── algo/                          # FK(0/1/2阶), Jacobian, dJ/dt, RNEA, CRBA, ABA, Coriolis, Minverse, Centroidal, Energy
 ├── deriv/                         # RNEA & ABA 解析偏导 (dtau/dq, dtau/dv, dtau/da, da/dq, da/dv, da/dtau)
 ├── contact/                       # 窄相几何碰撞, 接触流形, Delassus 算子, 3D 库仑摩擦锥 PGS/ADMM, 接触模式分类, 步进器
 ├── audit/                         # 世界模型物理残差与接触模式一致性审计 (独立应用子包)
 ├── planner/                       # 轻量 CEM 接触操作采样规划器 (独立应用子包)
-├── cmd/                           # Native 命令行工具入口
-├── demo/                          # Three.js + MoonBit Wasm-GC 浏览器 3D 交互工作台 (零安装在线体验)
-├── oracle/                        # Python Pinocchio & MuJoCo 差分测试脚本与固定金值夹具 (仅开发/CI使用)
+├── cmd/                           # 命令行、重力补偿示例与对照数据导出
+├── demo_bridge/                   # MoonBit 仿真接口与 JSON 序列化
+├── demo/                          # Three.js + MoonBit JS 浏览器 3D 交互工作台
+├── oracle/                        # Python Pinocchio & MuJoCo 差分验证脚本与回归测试
 ├── fixtures/                      # 标准测试模型 (2-link, UR5, Franka Panda, Push-Cube, Peg-in-Hole)
-├── docs/                          # 数学约定文档、API 手册、上游兼容性报表、性能基准报告
+├── docs/                          # 架构、数值对照、验收清单与演示媒体
 └── .github/workflows/ci.yml       # Native / JS / Wasm-GC 三后端 + Python 上游差分 CI
 ```
 
 ---
 
-## 3. 核心数学约定与算法规格（杜绝“关键语义遗漏”）
-
-> [!IMPORTANT]
-> 吸取 `MoonTimeline` 初审的教训：绝不做只支持单轴 revolute 的“玩具子集”，必须一开始就把机器人多体动力学的**配置流形、空间向量约定、完整核心算法族、解析导数与库仑摩擦锥接触**设计成自洽的完整闭环。
+## 3. 核心数学约定与算法规格
 
 ### 3.1 统一的空间代数约定（严格对齐 Pinocchio）
 
@@ -191,7 +186,7 @@ $$M(q)\ddot{q} + C(q, \dot{q})\dot{q} + g(q) = \tau + \sum_{k=1}^{K} J_{c,k}(q)^
 
 ---
 
-## 4. 四层验证与对标体系（证明不是“玩具数学库”）
+## 4. 四层验证计划
 
 | 验证层级 | 验证内容 | 验收量化红线 |
 |---|---|---|
@@ -202,11 +197,11 @@ $$M(q)\ddot{q} + C(q, \dot{q})\dot{q} + g(q) = \tau + \sum_{k=1}^{K} J_{c,k}(q)^
 
 ---
 
-## 5. Three.js + Wasm-GC 浏览器 3D 交互工作台（答辩杀手级演示）
+## 5. Three.js 与 MoonBit JS 交互工作台
 
-MoonBit 编译到 **Wasm-GC / JS** 后，配合轻量 **Three.js** 3D 渲染外壳，可在纯静态网页中 60fps 运行全套物理与接触动力学计算（100% 物理与接触求解由纯 MoonBit 执行，无需任何后端服务器或 Python 环境）：
+工作台加载 [demo_bridge](../demo_bridge/) 经 MoonBit JS 后端编译的 ES 模块。Three.js 负责三维渲染，仿真和轨迹审计在浏览器本机执行。[运行说明与实录](../README.md#工作台演示)提供了四个场景的操作步骤。
 
-- **4 个一键切换的内置场景**（评委打开网址点一下就能玩）：
+- **4 个内置场景**：
   1. **Franka 7-DOF 动力学探针**：拖动关节角度/外力，实时观察空间雅可比奇异值、RNEA 力矩与质心位置；
   2. **Push-Cube 接触模式实验室**：机械臂推桌上立方体，实时渲染每个接触点的 **3D 半透明库仑摩擦锥**（绿=Stick 粘滞、橙=Slip 滑动、灰=Separate 分离）与接触力矢量，在线调摩擦系数 $\mu$ 立刻看到从粘滞变滑动；
   3. **Peg-in-Hole 插装接触诊断**：实时展示多点侧壁接触力、卡滞判定与接触模式时间轴；
@@ -214,9 +209,9 @@ MoonBit 编译到 **Wasm-GC / JS** 后，配合轻量 **Three.js** 3D 渲染外�
 
 ---
 
-## 6. 12 月验收 + 1 月冲奖双阶段开发路线
+## 6. 原始开发路线
 
-当前日期 **2026-12-11**，距离 12 月月赛截止（12-31 23:59）有 **20 天**，距离第二赛季度 & 上半年度截止（次年 1 月底）有 **约 50 天**。
+下表是立项时的分工与时间估计。实际开发顺序见 [Git 提交历史](https://github.com/white-bear233/MoonRBD/commits/main/)。
 
 ### 阶段 A：12 月月赛完整交付与验收（`v0.1.0` → `v0.2.0`，12-11 ～ 12-30）
 
@@ -233,7 +228,7 @@ MoonBit 编译到 **Wasm-GC / JS** 后，配合轻量 **Three.js** 3D 渲染外�
 > [!TIP]
 > 12 月月底交付规模预计约 **6,500–9,000 行紧凑高质量有效 MoonBit 代码**（不含自动生成数据夹具），已远超月赛验收线且具备直接竞争季度奖的骨架。
 
-### 阶段 B：1 月深化冲刺季度（12,000）+ 半年度（24,000）大奖（`v0.3.0` → `v0.4.0`）
+### 阶段 B：1 月迭代计划（`v0.3.0` → `v0.4.0`）
 
 1. **接触动力学解析梯度**：基于隐函数定理实现接触冲量对状态/动作的灵敏度 $\frac{\partial \lambda}{\partial (q, v, \tau)}$，真正打通“可微接触仿真”；
 2. **闭链约束与夹爪抓持（Grasp-Release）场景**：支持双指平行夹爪抓取/释放方块，补齐 `planner/` 中的 CEM 闭环规划演示；

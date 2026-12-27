@@ -27,12 +27,22 @@ Franka Panda 从 `Ready` 伸到 `Reach`，第二关节的重力补偿力矩从 *
 
 ## 快速开始
 
+安装 [MoonBit 工具链](https://www.moonbitlang.com/download/)，运行 `moon version --all` 确认 **moonc ≥ 1.0.0-rc3**。在仓库里运行[重力补偿示例](cmd/gravity/main.mbt)，只需要 MoonBit 标准库。
+
 ```sh
 git clone https://github.com/white-bear233/MoonRBD.git
 cd MoonRBD
+moon run cmd/gravity --target wasm-gc
 ```
 
-**浏览器演示**　仓库已包含编译好的 [MoonBit JS 模块](demo/moonrbd_core.mjs)。用 [Node.js](https://nodejs.org/) 启动静态服务器，即可试用[四个场景](#工作台演示)。
+第二关节需要约 **−47.16 N·m** 的力矩来保持 `Reach` 姿态。回算角加速度接近零。
+
+```text
+J2 = -47.161908969677256 N·m
+a2 = -1.754348843282647e-14 rad/s²
+```
+
+**浏览器演示**　仓库已包含编译好的 [MoonBit JS 模块](demo/moonrbd_core.mjs)。只体验[四个场景](#工作台演示)时，可以跳过 MoonBit 安装，在仓库根目录用 [Node.js](https://nodejs.org/) 启动静态服务器。
 
 ```sh
 npx --yes http-server@14.1.1 demo -a 127.0.0.1 -p 8080 -c-1
@@ -40,7 +50,7 @@ npx --yes http-server@14.1.1 demo -a 127.0.0.1 -p 8080 -c-1
 
 打开 [http://127.0.0.1:8080/](http://127.0.0.1:8080/)。浏览器从 jsDelivr 加载 Three.js，仿真和轨迹审计都在本机运行。
 
-**命令行仿真**　在另一个终端进入仓库目录。安装 [MoonBit 工具链](https://www.moonbitlang.com/download/) 后，运行一次 80 步推块仿真。
+**命令行仿真**　在另一个终端进入仓库目录，运行一次 80 步推块仿真。
 
 ```sh
 moon run cmd/moonrbd -- sim --model push_cube --solver admm --steps 80
@@ -74,7 +84,7 @@ moon run cmd/moonrbd -- sim --model push_cube --solver admm --steps 80
     <td width="50%" valign="top">
       <strong>00:12　轴孔插装</strong><br><br>
       <a href="docs/media/peg-in-hole.webp"><img src="docs/media/peg-in-hole.webp" alt="偏置插装时轴压向孔壁，工作台显示侧向接触力与 JAMMED 判定"></a><br><br>
-      选择 <code>Centered Smooth</code>，轴下移 52.0 mm。切到 <code>Sidewall Jam</code>，初始偏移 4 mm，侧向力为 26 N，轴卡在孔壁上。
+      选择 <code>Centered Smooth</code>，轴下移 52.0 mm。切到 <code>Sidewall Jam</code>，初始偏移 4 mm，侧向力为 26 N。第 21 帧显示一个承力点，接触模式为 <code>Stick</code>。
     </td>
     <td width="50%" valign="top">
       <strong>00:18　轨迹审计</strong><br><br>
@@ -88,7 +98,7 @@ moon run cmd/moonrbd -- sim --model push_cube --solver admm --steps 80
 
 复现首图的 `Reach` 姿态。前七个配置量是关节角（rad），最后两个是夹爪位移（m）。把速度和加速度设为零，逆动力学 `rnea` 给出重力补偿力矩，再用正向动力学 `aba` 检查手臂能否保持静止。
 
-在仓库下新建 `cmd/gravity/`，放入以下两个文件。
+仓库已提供 [`cmd/gravity/`](cmd/gravity/) 下的两个文件。当前可直接从源码运行。独立项目使用的 `white-bear233/moonrbd` 已通过[打包验证](docs/ACCEPTANCE.md#验证发布包)，待 Mooncakes 公开发布后可按[包使用说明](MOONCAKES.md)安装。
 
 <details>
 <summary><code>moon.pkg</code> · 导入模型、解析器和动力学算法</summary>
@@ -121,7 +131,7 @@ fn main raise {
 }
 ```
 
-运行 `moon run cmd/gravity`，第二关节的力矩约为 **−47.16 N·m**，回算角加速度约为 **−1.75 × 10⁻¹⁴ rad/s²**，在浮点精度内接近零。换用自己的模型时，把 XML 字符串交给 `parse_urdf` 或 `parse_mjcf`，并按关节顺序设置 `q`。
+换用自己的模型时，把 XML 字符串交给 `parse_urdf` 或 `parse_mjcf`，并按关节顺序设置 `q`。解析器支持的元素和错误诊断示例见[解析测试](parser/parser_test.mbt)。
 
 ## 按任务查找 API
 
@@ -149,7 +159,7 @@ moon run cmd/moonrbd -- bench --iters 200
 
 ## 数值验证
 
-[v0.2.0](moon.mod) 的计算内核只依赖 MoonBit 标准库。CI 在 **Native、JavaScript、Wasm-GC** 上分别运行 42 项测试，另在 Wasm-GC 上用 Python 调用 Pinocchio 和 MuJoCo 做独立数值对照。
+[v0.2.0](moon.mod) 的 [CI](.github/workflows/ci.yml) 在 **Native、JavaScript、Wasm-GC** 上分别检查、构建并运行 **45 项 MoonBit 测试**，另在 Wasm-GC 上用 Python 调用 Pinocchio 和 MuJoCo 做独立数值对照。
 
 | 对照库 | 模型 × 检查项 | 最大误差 |
 | --- | ---: | ---: |
@@ -161,14 +171,16 @@ moon run cmd/moonrbd -- bench --iters 200
 <details>
 <summary>本地测试与浏览器内核构建</summary>
 
-实测工具链为 `moonc v1.0.0-rc2`。JS 测试需要 Node.js，Native 需要本机 C 工具链。
+实测工具链为 `moonc v1.0.0-rc3`。JS 测试需要 Node.js。Native 在 Linux 上使用 GCC，在 Windows 上使用 MSVC，也可在 WSL 的 Ubuntu 中运行。
 
 ```sh
 moon fmt --check
-moon check --deny-warn
-moon test --deny-warn
+moon check --target wasm-gc --deny-warn
+moon build --target wasm-gc --deny-warn
+moon test --target wasm-gc --deny-warn
 moon test --target js --deny-warn
 moon test --target native --deny-warn
+node demo/smoke_test.mjs
 ```
 
 修改 [demo_bridge](demo_bridge/) 或其依赖后，在仓库根目录运行 `bash demo/build_core.sh`（Linux / macOS）或 `.\demo\build_core.ps1`（PowerShell），刷新页面即可加载新的 JS 模块。
