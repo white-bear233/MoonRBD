@@ -1,8 +1,8 @@
 # MoonRBD · 2026 年 12 月月赛验收
 
-验收以 **2026 年 12 月 31 日 23:59** 的 GitHub 仓库快照为准。[在线工作台](https://white-bear233.github.io/MoonRBD/) 随 `main` 的 CI 部署。[源码复核记录](https://github.com/white-bear233/MoonRBD/actions/runs/52080964886) 包含三端构建、测试、包文档示例与独立数值对照。[最新运行](https://github.com/white-bear233/MoonRBD/actions/workflows/ci.yml) 可按提交号查询。
+验收以 **2026 年 12 月 31 日 23:59** 的 GitHub 仓库快照为准。[在线工作台](https://white-bear233.github.io/MoonRBD/) 随 `main` 的 CI 部署。[最新运行](https://github.com/white-bear233/MoonRBD/actions/workflows/ci.yml) 可按提交号查询。
 
-[Mooncakes v0.2.1 发布源码](https://github.com/white-bear233/MoonRBD/tree/190c0fbe15dd9de0bf25a49a6a896e399bfdacc9) 对应[发布时的 CI](https://github.com/white-bear233/MoonRBD/actions/runs/52078372180)。复核新增文件导入、碰撞算法和随机测试时请使用 GitHub `main`。
+[Mooncakes v0.3.0 发布源码](https://github.com/white-bear233/MoonRBD/tree/6113cb9e682625b6e20dccce4bb70edbd5d9d67d) 包含文件导入、扩展碰撞检测和随机测试。[发布时的 CI](https://github.com/white-bear233/MoonRBD/actions/runs/52135516021) 记录三端构建、测试、包文档示例与独立数值对照。
 
 | # | 验收要求 | 复核方式 |
 | --- | --- | --- |
@@ -13,7 +13,7 @@
 | 5 | CI 检查、构建与测试 | [工作流](../.github/workflows/ci.yml) 对 Native、JS、Wasm-GC 逐一执行 `moon check`、`moon build`、`moon test`，均启用 `--deny-warn`。 |
 | 6 | 至少一个可运行示例 | [重力补偿](../cmd/gravity/main.mbt) 可直接运行，预期第二关节力矩约为 −47.16 N·m。 |
 | 7 | 核心路径测试 | 每个后端运行 53 项 MoonBit 测试和[真实文件导入测试](../.github/check_import.py)。另有 6 组 [Python 验证器测试](../oracle/test_verify_oracle.py)、[浏览器模块检查](../demo/smoke_test.mjs) 和 [1,344 项数值对照](conformance.md)。 |
-| 8 | 发布到 Mooncakes | 已发布 [white-bear233/moonrbd@0.2.1](https://mooncakes.io/docs/white-bear233/moonrbd@0.2.1)。[包清单](https://mooncakes.io/api/v0/manifest/white-bear233/moonrbd) 列出版本、许可证和校验和。 |
+| 8 | 发布到 Mooncakes | 已发布 [white-bear233/moonrbd@0.3.0](https://mooncakes.io/docs/white-bear233/moonrbd@0.3.0)。[包清单](https://mooncakes.io/api/v0/manifest/white-bear233/moonrbd) 列出版本、许可证和校验和。 |
 | 9 | OSI 许可证与第三方声明 | 采用 [Apache-2.0](../LICENSE)（[OSI 条目](https://opensource.org/license/apache-2.0)）。[NOTICE](../NOTICE)、[第三方声明](../THIRD_PARTY_NOTICES.md) 和[浏览器分发声明](../demo/THIRD_PARTY_NOTICES.txt) 记录上游归属。 |
 
 ## 从仓库复现
@@ -62,13 +62,22 @@ python3 .github/check_package.py
 moon view white-bear233/moonrbd
 moon new gravity_check
 cd gravity_check
-moon add white-bear233/moonrbd@0.2.1
+moon update
+moon add white-bear233/moonrbd@0.3.0
 moon tree
 ```
 
-按[包使用说明](../README.mbt.md) 创建 `cmd/gravity/moon.pkg` 和 `cmd/gravity/main.mbt`。分别运行 `moon run cmd/gravity --target wasm-gc` 和 `moon run cmd/gravity --target js`，检查两个结果是否都与上表一致。
+按[包使用说明](../README.mbt.md) 创建 `cmd/gravity/moon.pkg` 和 `cmd/gravity/main.mbt`。运行 `moon run cmd/gravity --target wasm-gc`，也可以将目标换成 `js` 或 `native`。
 
-2026 年 12 月 27 日在未登录 Mooncakes、无旧缓存的环境中实测。首次安装 v0.2.1 后，`moon tree` 确认引用来自注册表，下载的 69 个文件与发布包逐一一致。JS 与 Wasm-GC 均输出 `J2 = -47.161908969677256 N·m`、`a2 = -1.754348843282647e-14 rad/s²`。
+2026 年 12 月 28 日使用 `moonc 1.0.0-rc3`，在 Windows 和 Ubuntu 22.04（WSL）分别创建空缓存、未登录的独立项目。两次 `moon tree` 均显示注册表依赖 `white-bear233/moonrbd@0.3.0` 和 `moonbitlang/x@0.5.10`。两次下载的 74 个文件均与发布包逐字节一致。注册表公布的 SHA-256 与本地归档相符，为 `7b66f2abc77bfc80e8620dfa729bab4e7c201febf29fe7627dcdd86786a2c6f1`。
+
+Windows 的 JS、Wasm-GC 和 Ubuntu 的 Native 均通过了以下检查。
+
+| 从已安装包执行的检查 | 三端实测结果 |
+| --- | --- |
+| 提取包内 README 的两个代码块，运行重力补偿示例 | `J2 = -47.161908969677256 N·m`，`a2 = -1.754348843282647e-14 rad/s²` |
+| 用包内 CLI 读取仓库中的 [arm.urdf](../demo/models/arm.urdf) | 2 个自由度，可动质量 2.3 kg |
+| 用包内 CLI 对 [drop.xml](../demo/models/drop.xml) 仿真 90 步 | 第 66 步（0.198 s）出现首次接触 `MakeContact` |
 
 ## 测试覆盖情况
 
